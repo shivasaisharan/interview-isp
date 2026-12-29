@@ -132,6 +132,78 @@ EVENT_TYPE_MAPPINGS: Dict[str, Dict[str, Any]] = {
         "category": "system",
         "category_display": "System & Compliance",
         "is_hiring_decision": False
+    },
+    "ORG_MEMBER_INVITED": {
+        "title": "Team Member Invited",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_INVITE_RESENT": {
+        "title": "Team Invitation Resent",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_INVITE_REVOKED": {
+        "title": "Team Invitation Revoked",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_INVITE_ACCEPTED": {
+        "title": "Team Member Joined Organization",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_MEMBER_ROLE_UPDATED": {
+        "title": "Team Member Role Changed",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_MEMBER_ACCESS_UPDATED": {
+        "title": "Team Member Job Access Updated",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_MEMBER_REMOVED": {
+        "title": "Team Member Removed",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_SHARE_LINK_UPDATED": {
+        "title": "Shareable Invite Link Updated",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_SHARE_LINK_REGENERATED": {
+        "title": "Shareable Invite Link Regenerated",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_SHARE_LINK_REVOKED": {
+        "title": "Shareable Invite Link Revoked",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_ADMIN_ROLE_RESTORED": {
+        "title": "Organization Admin Access Restored",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
+    },
+    "ORG_ENTITLEMENTS_UPDATED": {
+        "title": "Organization Entitlements Updated",
+        "category": "system",
+        "category_display": "Team & Access Control",
+        "is_hiring_decision": False
     }
 }
 
@@ -140,6 +212,9 @@ ROLE_DESIGNATION_MAP = {
     "owner": "Recruiter Owner",
     "lead": "Senior Recruiter",
     "recruiter": "HR Recruiter",
+    "hiring_manager": "Hiring Manager",
+    "interviewer": "Interviewer",
+    "viewer": "Viewer",
     "member": "HR Member",
     "compliance": "Compliance Officer"
 }

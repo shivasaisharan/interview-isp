@@ -13,6 +13,8 @@ from app.models.models import (
 )
 from app.services.notification_service import create_notification, record_audit_log
 from app.services.ranking_service import calculate_composite_rank_score
+from app.core.rubric import can_org_role_perform
+from app.api.deps import ensure_hr_job_access
 
 def normalize_decision_type(raw_decision: str) -> str:
     """Normalizes decision strings to ACCEPTED or REJECTED."""
@@ -154,6 +156,13 @@ def record_hr_decision_workflow(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: application belongs to another organization"
         )
+
+    if not can_org_role_perform(membership.role, "make_decisions"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Only Admins or Hiring Managers can submit hiring decisions."
+        )
+    ensure_hr_job_access(db, membership, app.job_id)
 
     norm_decision = normalize_decision_type(raw_decision)
     if norm_decision not in ["ACCEPTED", "REJECTED"]:

@@ -71,3 +71,136 @@ def calculate_composite_rank_score(resume_match: float, interview_score: float, 
         (sk * RANKING_WEIGHTS["required_skills"])
     )
     return round(min(100.0, max(0.0, score)), 1)
+
+
+# Default SaaS seat allowances by subscription plan
+PLAN_SEAT_LIMITS = {
+    "starter": 5,
+    "professional": 15,
+    "enterprise": 50,
+}
+
+
+def get_org_seat_limit(plan: str, configured_limit: int = None) -> int:
+    if configured_limit is not None and configured_limit > 0:
+        return int(configured_limit)
+    return PLAN_SEAT_LIMITS.get((plan or "professional").strip().lower(), 15)
+
+
+# --- Organization Team RBAC Matrix ---
+# Single authoritative backend capability spec (UI comparison matrix derives from /details)
+ORG_RBAC_MATRIX = {
+    "admin": {
+        "role": "admin",
+        "label": "ADMIN",
+        "title": "Organization Admin",
+        "summary": "Full access: manage organization settings, entitlements, invite/remove members, create jobs, make hiring decisions, view analytics & audit logs.",
+        "capabilities": {
+            "manage_team": True,
+            "manage_settings": True,
+            "create_jobs": True,
+            "edit_jobs": True,
+            "view_jobs": True,
+            "view_candidates": True,
+            "evaluate_interviews": True,
+            "make_decisions": True,
+            "view_analytics": True,
+            "view_audit": True,
+        },
+    },
+    "recruiter": {
+        "role": "recruiter",
+        "label": "RECRUITER",
+        "title": "Recruiter",
+        "summary": "Create/edit job postings, manage candidates, run AI mock interviews & evaluations, view analytics & audit logs.",
+        "capabilities": {
+            "manage_team": False,
+            "manage_settings": False,
+            "create_jobs": True,
+            "edit_jobs": True,
+            "view_jobs": True,
+            "view_candidates": True,
+            "evaluate_interviews": True,
+            "make_decisions": False,
+            "view_analytics": True,
+            "view_audit": True,
+        },
+    },
+    "hiring_manager": {
+        "role": "hiring_manager",
+        "label": "HIRING MANAGER",
+        "title": "Hiring Manager",
+        "summary": "View assigned job postings, review candidate rankings, and submit hiring decisions.",
+        "capabilities": {
+            "manage_team": False,
+            "manage_settings": False,
+            "create_jobs": False,
+            "edit_jobs": False,
+            "view_jobs": True,
+            "view_candidates": True,
+            "evaluate_interviews": True,
+            "make_decisions": True,
+            "view_analytics": True,
+            "view_audit": False,
+        },
+    },
+    "interviewer": {
+        "role": "interviewer",
+        "label": "INTERVIEWER",
+        "title": "Interviewer",
+        "summary": "View assigned candidates and interview evaluations only (no job creation, hiring decisions, or org settings).",
+        "capabilities": {
+            "manage_team": False,
+            "manage_settings": False,
+            "create_jobs": False,
+            "edit_jobs": False,
+            "view_jobs": True,
+            "view_candidates": True,
+            "evaluate_interviews": True,
+            "make_decisions": False,
+            "view_analytics": False,
+            "view_audit": False,
+        },
+    },
+    "viewer": {
+        "role": "viewer",
+        "label": "VIEWER",
+        "title": "Viewer",
+        "summary": "Read-only access to overview and analytics.",
+        "capabilities": {
+            "manage_team": False,
+            "manage_settings": False,
+            "create_jobs": False,
+            "edit_jobs": False,
+            "view_jobs": True,
+            "view_candidates": False,
+            "evaluate_interviews": False,
+            "make_decisions": False,
+            "view_analytics": True,
+            "view_audit": False,
+        },
+    },
+}
+
+VALID_ORG_ROLES = tuple(ORG_RBAC_MATRIX.keys())
+
+
+def normalize_org_role(raw_role: str) -> str:
+    """Normalizes legacy/variant organization membership role strings into canonical RBAC keys."""
+    cleaned = (raw_role or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if cleaned in {"owner", "org_admin", "administrator"}:
+        return "admin"
+    if cleaned in {"member"}:
+        return "recruiter"
+    if cleaned in ORG_RBAC_MATRIX:
+        return cleaned
+    return "recruiter"
+
+
+def get_org_role_spec(raw_role: str) -> dict:
+    return ORG_RBAC_MATRIX[normalize_org_role(raw_role)]
+
+
+def can_org_role_perform(raw_role: str, capability: str) -> bool:
+    spec = get_org_role_spec(raw_role)
+    return bool(spec["capabilities"].get(capability, False))

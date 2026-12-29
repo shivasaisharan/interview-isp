@@ -1,10 +1,12 @@
-from typing import Generator, Optional
+from typing import Generator, Optional, List
+from datetime import datetime, timezone
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.core.security import decode_access_token
-from app.models.models import User, Organization, OrganizationMembership
+from app.core.rubric import normalize_org_role, can_org_role_perform
+from app.models.models import User, Organization, OrganizationMembership, OrganizationMemberAccess, Job
 
 security = HTTPBearer(auto_error=False)
 
@@ -81,16 +83,14 @@ def get_current_user(
         elif role == "hr":
             from app.models.models import Organization, OrganizationMembership
             import re
-            org = db.query(Organization).first()
-            if not org:
-                base_slug = re.sub(r'[^a-z0-9]+', '-', user.full_name.lower()).strip('-') or "default-org"
-                org = Organization(
-                    name=f"{user.full_name}'s Organization",
-                    slug=f"{base_slug}-{user.id[:8]}",
-                    plan="professional"
-                )
-                db.add(org)
-                db.flush()
+            base_slug = re.sub(r'[^a-z0-9]+', '-', user.full_name.lower()).strip('-') or "org"
+            org = Organization(
+                name=f"{user.full_name}'s Organization",
+                slug=f"{base_slug}-{user.id[:8]}",
+                plan="professional"
+            )
+            db.add(org)
+            db.flush()
             membership = OrganizationMembership(
                 organization_id=org.id,
                 user_id=user.id,
@@ -136,16 +136,15 @@ def get_current_hr_membership(
     if not membership:
         from app.models.models import Organization
         import re
-        org = db.query(Organization).first()
-        if not org:
-            base_slug = re.sub(r'[^a-z0-9]+', '-', hr_user.full_name.lower()).strip('-') or "default-org"
-            org = Organization(
-                name=f"{hr_user.full_name}'s Organization",
-                slug=f"{base_slug}-{hr_user.id[:8]}",
-                plan="professional"
-            )
-            db.add(org)
-            db.flush()
+        # Create an isolated tenant organization rather than attaching unassociated HR accounts to an unrelated tenant
+        base_slug = re.sub(r'[^a-z0-9]+', '-', hr_user.full_name.lower()).strip('-') or "org"
+        org = Organization(
+            name=f"{hr_user.full_name}'s Organization",
+            slug=f"{base_slug}-{hr_user.id[:8]}",
+            plan="professional"
+        )
+        db.add(org)
+        db.flush()
         membership = OrganizationMembership(
             organization_id=org.id,
             user_id=hr_user.id,
@@ -155,3 +154,87 @@ def get_current_hr_membership(
         db.commit()
         db.refresh(membership)
     return membership
+
+
+def require_org_admin(
+    membership: OrganizationMembership = Depends(get_current_hr_membership),
+) -> OrganizationMembership:
+    if normalize_org_role(membership.role) != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Organization Admin role is required for team and access management.",
+        )
+    return membership
+
+
+def require_org_capability(capability: str, error_detail: Optional[str] = None):
+    def _checker(
+        membership: OrganizationMembership = Depends(get_current_hr_membership),
+    ) -> OrganizationMembership:
+        if not can_org_role_perform(membership.role, capability):
+            msg = error_detail or f"Access denied: Your role ({normalize_org_role(membership.role).replace('_', ' ').title()}) does not permit this action."
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=msg)
+        return membership
+    return _checker
+
+
+def get_member_accessible_job_ids(
+    db: Session, membership: OrganizationMembership
+) -> Optional[List[str]]:
+    """
+    Returns None when the member has access to all organization jobs,
+    or a filtered list of job_ids belonging strictly to their tenant.
+    """
+    if normalize_org_role(membership.role) == "admin":
+        return None
+    access = (
+        db.query(OrganizationMemberAccess)
+        .filter(OrganizationMemberAccess.membership_id == membership.id)
+        .first()
+    )
+    if not access or access.scope != "specific_jobs":
+        return None
+    raw_ids = access.scoped_job_ids or []
+    if not raw_ids:
+        return []
+    valid_rows = (
+        db.query(Job.id)
+        .filter(
+            Job.organization_id == membership.organization_id,
+            Job.id.in_(raw_ids),
+        )
+        .all()
+    )
+    return [row[0] for row in valid_rows]
+
+
+def ensure_hr_job_access(
+    db: Session, membership: OrganizationMembership, job_id: str
+) -> None:
+    allowed_ids = get_member_accessible_job_ids(db, membership)
+    if allowed_ids is not None and job_id not in allowed_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Your account is restricted to assigned job postings only.",
+        )
+
+
+def stamp_member_last_active(db: Session, membership_id: str) -> None:
+    access = (
+        db.query(OrganizationMemberAccess)
+        .filter(OrganizationMemberAccess.membership_id == membership_id)
+        .first()
+    )
+    now = datetime.now(timezone.utc)
+    if access:
+        access.last_active_at = now
+    else:
+        db.add(
+            OrganizationMemberAccess(
+                membership_id=membership_id,
+                scope="all_jobs",
+                scoped_job_ids=[],
+                last_active_at=now,
+            )
+        )
+    db.commit()

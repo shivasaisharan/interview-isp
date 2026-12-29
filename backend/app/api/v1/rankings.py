@@ -1,7 +1,10 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.api.deps import get_db, require_hr, get_current_hr_membership
+from app.api.deps import (
+    get_db, require_hr, get_current_hr_membership,
+    require_org_capability, ensure_hr_job_access
+)
 from app.models.models import Job, User, OrganizationMembership
 from app.schemas.schemas import TopCandidateRecommendation
 from app.services.ranking_service import get_job_top_five_recommendations
@@ -12,7 +15,9 @@ router = APIRouter(prefix="/rankings", tags=["Candidate Ranking & Recommendation
 def get_top_five_candidates(
     job_id: str,
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("view_candidates", "Access denied: Your role does not include candidate ranking access.")
+    ),
     db: Session = Depends(get_db)
 ):
     """
@@ -26,6 +31,7 @@ def get_top_five_candidates(
     ).first()
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job opening not found or access denied")
+    ensure_hr_job_access(db, membership, job.id)
 
     top_candidates = get_job_top_five_recommendations(db, job.id)
     return top_candidates

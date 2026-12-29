@@ -46,11 +46,14 @@ class Organization(Base):
     plan = Column(String(50), default="professional", nullable=False)  # starter, professional, enterprise
     active_jobs_limit = Column(Integer, default=20, nullable=False)
     monthly_interview_allowance = Column(Integer, default=200, nullable=False)
+    seat_limit = Column(Integer, nullable=True)  # Null falls back to PLAN_SEAT_LIMITS[plan]
     created_at = Column(DateTime, default=utc_now, nullable=False)
 
     members = relationship("OrganizationMembership", back_populates="organization", cascade="all, delete-orphan")
     jobs = relationship("Job", back_populates="organization", cascade="all, delete-orphan")
     audit_events = relationship("AuditEvent", back_populates="organization", cascade="all, delete-orphan")
+    invitations = relationship("OrganizationInvitation", back_populates="organization", cascade="all, delete-orphan")
+    invite_links = relationship("OrganizationInviteLink", back_populates="organization", cascade="all, delete-orphan")
 
 
 class OrganizationMembership(Base):
@@ -59,11 +62,70 @@ class OrganizationMembership(Base):
     id = Column(String(36), primary_key=True, default=gen_uuid)
     organization_id = Column(String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    role = Column(String(50), default="recruiter", nullable=False)  # owner, admin, recruiter
+    role = Column(String(50), default="recruiter", nullable=False)  # admin, recruiter, hiring_manager, interviewer, viewer
     created_at = Column(DateTime, default=utc_now, nullable=False)
 
     organization = relationship("Organization", back_populates="members")
     user = relationship("User", back_populates="organization_memberships")
+    access_scope = relationship("OrganizationMemberAccess", back_populates="membership", uselist=False, cascade="all, delete-orphan")
+
+
+class OrganizationMemberAccess(Base):
+    __tablename__ = "organization_member_access"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    membership_id = Column(String(36), ForeignKey("organization_memberships.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    scope = Column(String(30), default="all_jobs", nullable=False)  # all_jobs, specific_jobs
+    scoped_job_ids = Column(JSON, default=list, nullable=False)
+    last_active_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now, nullable=False)
+
+    membership = relationship("OrganizationMembership", back_populates="access_scope")
+
+
+class OrganizationInvitation(Base):
+    __tablename__ = "organization_invites"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    organization_id = Column(String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    email = Column(String(255), nullable=False, index=True)
+    full_name = Column(String(100), nullable=True)
+    role = Column(String(50), default="recruiter", nullable=False)
+    scope = Column(String(30), default="all_jobs", nullable=False)
+    scoped_job_ids = Column(JSON, default=list, nullable=False)
+    token = Column(String(128), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=True)
+    max_uses = Column(Integer, default=1, nullable=True)
+    uses_count = Column(Integer, default=0, nullable=False)
+    status = Column(String(30), default="pending", nullable=False, index=True)  # pending, accepted, revoked, expired
+    invited_by = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    accepted_at = Column(DateTime, nullable=True)
+
+    organization = relationship("Organization", back_populates="invitations")
+    inviter = relationship("User", foreign_keys=[invited_by])
+
+
+class OrganizationInviteLink(Base):
+    __tablename__ = "organization_invite_links"
+
+    id = Column(String(36), primary_key=True, default=gen_uuid)
+    organization_id = Column(String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    token = Column(String(128), unique=True, nullable=False, index=True)
+    default_role = Column(String(50), default="recruiter", nullable=False)
+    expiration_preset = Column(String(20), default="7_days", nullable=False)  # 24_hours, 7_days, 30_days, never
+    expires_at = Column(DateTime, nullable=True)
+    max_uses = Column(Integer, nullable=True)
+    uses_count = Column(Integer, default=0, nullable=False)
+    domain_restriction_enabled = Column(Boolean, default=False, nullable=False)
+    allowed_domain = Column(String(120), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False, index=True)
+    created_by_id = Column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+
+    organization = relationship("Organization", back_populates="invite_links")
+    created_by = relationship("User", foreign_keys=[created_by_id])
 
 
 class CandidateProfile(Base):

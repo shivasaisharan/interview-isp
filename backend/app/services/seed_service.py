@@ -519,3 +519,73 @@ You will deliver end-to-end features spanning modern React frontends, robust Fas
 
     db.commit()
     print("Database successfully seeded with realistic Smart Recruit demo data!")
+
+
+def ensure_schema_columns(db_engine) -> None:
+    """Safely adds additive columns onto existing SQLite/PostgreSQL tables without dropping data."""
+    from sqlalchemy import inspect, text
+    inspector = inspect(db_engine)
+    if "organizations" in inspector.get_table_names():
+        existing_cols = {c["name"] for c in inspector.get_columns("organizations")}
+        if "seat_limit" not in existing_cols:
+            with db_engine.begin() as conn:
+                conn.execute(text("ALTER TABLE organizations ADD COLUMN seat_limit INTEGER"))
+
+
+def ensure_primary_hr_admin(db: Session) -> bool:
+    """
+    Idempotent safety check restoring the primary seeded admin account (hr@smartrecruit.io / global-tech)
+    to ADMIN if accidentally downgraded/locked out, recording an immutable audit entry.
+    """
+    from app.core.rubric import normalize_org_role
+    hr_user = db.query(User).filter(User.email == "hr@smartrecruit.io", User.role == "hr").first()
+    if not hr_user:
+        return False
+
+    org = db.query(Organization).filter(Organization.slug == "global-tech").first()
+    if not org:
+        return False
+
+    membership = (
+        db.query(OrganizationMembership)
+        .filter(
+            OrganizationMembership.user_id == hr_user.id,
+            OrganizationMembership.organization_id == org.id,
+        )
+        .first()
+    )
+    if not membership:
+        membership = OrganizationMembership(
+            organization_id=org.id,
+            user_id=hr_user.id,
+            role="admin",
+        )
+        db.add(membership)
+        db.commit()
+        return True
+
+    prev_role = normalize_org_role(membership.role)
+    if prev_role != "admin":
+        membership.role = "admin"
+        db.add(
+            AuditEvent(
+                organization_id=org.id,
+                actor_id=hr_user.id,
+                actor_role="system",
+                action="ORG_ADMIN_ROLE_RESTORED",
+                resource_type="organization_membership",
+                resource_id=membership.id,
+                details_json={
+                    "target_user_id": hr_user.id,
+                    "target_email": hr_user.email,
+                    "target_name": hr_user.full_name,
+                    "previous_role": prev_role,
+                    "new_role": "admin",
+                    "reason": "Restored primary organization administrator after self-lockout / role mismatch",
+                },
+            )
+        )
+        db.commit()
+        return True
+
+    return False

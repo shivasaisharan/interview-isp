@@ -127,7 +127,11 @@ export default function HrLayout() {
           <div className="flex items-center gap-4">
             <div className="text-right">
               <p className="text-sm font-medium text-slate-200">{user.full_name}</p>
-              <p className="text-xs text-slate-400">Recruiter Admin</p>
+              <p className="text-xs text-slate-400">
+                {user.organization?.membership_role_label
+                  ? `${user.organization.membership_role_label.replace('_', ' ')}`
+                  : 'Organization Admin'}
+              </p>
             </div>
             <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-xs font-bold ring-2 ring-indigo-400/20">
               {user.full_name?.split(' ').map(n => n[0]).join('') || 'HR'}

@@ -145,6 +145,13 @@ export const AuthProvider = ({ children }) => {
     return await syncBackendUser(res.data.access_token);
   };
 
+  const acceptHrInvite = async (formData) => {
+    const cleanPayload = { ...formData, email: (formData?.email || '').trim().toLowerCase() };
+    const res = await api.post('/auth/hr/accept-invite', cleanPayload);
+    localStorage.setItem('smart_recruit_token', res.data.access_token);
+    return await syncBackendUser(res.data.access_token);
+  };
+
   const logout = async () => {
     try {
       if (isSupabaseConfigured) {
@@ -169,10 +176,11 @@ export const AuthProvider = ({ children }) => {
       registerCandidate,
       loginHR,
       registerHR,
+      acceptHrInvite,
       logout,
       isCandidate: user?.role === 'candidate',
       isHR: user?.role === 'hr',
-      isOrgAdmin: user?.role === 'org_admin',
+      isOrgAdmin: user?.organization?.membership_role === 'admin' || user?.role === 'org_admin',
       isSuperAdmin: user?.role === 'super_admin'
     }}>
       {children}

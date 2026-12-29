@@ -1,9 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from app.api.deps import get_db, get_current_user
+from app.api.deps import get_db, get_current_user, stamp_member_last_active
+from app.core.rubric import normalize_org_role, get_org_role_spec, get_org_seat_limit
 from app.core.security import verify_password, hash_password, create_access_token
-from app.models.models import User, CandidateProfile, Organization, OrganizationMembership, UserActivityEvent
-from app.schemas.schemas import UserCreateCandidate, UserCreateHR, UserLogin, Token, UserOut
+from app.models.models import (
+    User, CandidateProfile, Organization, OrganizationMembership,
+    OrganizationMemberAccess, OrganizationInvitation, OrganizationInviteLink,
+    UserActivityEvent,
+)
+from app.schemas.schemas import (
+    UserCreateCandidate, UserCreateHR, UserLogin, Token, UserOut, AcceptInviteRequest,
+)
 from app.services.resume_service import generate_anonymized_alias
 from app.services.notification_service import record_user_activity, record_audit_log
 
@@ -155,6 +163,7 @@ def register_hr(user_in: UserCreateHR, db: Session = Depends(get_db)):
     )
 
     access_token = create_access_token(subject=new_hr.id, role="hr")
+    spec = get_org_role_spec("admin")
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -167,7 +176,10 @@ def register_hr(user_in: UserCreateHR, db: Session = Depends(get_db)):
                 "id": org.id,
                 "name": org.name,
                 "slug": org.slug,
-                "plan": org.plan
+                "plan": org.plan,
+                "membership_role": "admin",
+                "membership_role_label": spec["label"],
+                "capabilities": spec["capabilities"],
             }
         }
     }
@@ -191,11 +203,17 @@ def login_hr(credentials: UserLogin, db: Session = Depends(get_db)):
     membership = db.query(OrganizationMembership).filter(OrganizationMembership.user_id == user.id).first()
     org_dict = None
     if membership and membership.organization:
+        stamp_member_last_active(db, membership.id)
+        norm_role = normalize_org_role(membership.role)
+        spec = get_org_role_spec(norm_role)
         org_dict = {
             "id": membership.organization.id,
             "name": membership.organization.name,
             "slug": membership.organization.slug,
-            "plan": membership.organization.plan
+            "plan": membership.organization.plan,
+            "membership_role": norm_role,
+            "membership_role_label": spec["label"],
+            "capabilities": spec["capabilities"],
         }
 
     access_token = create_access_token(subject=user.id, role="hr")
@@ -210,6 +228,199 @@ def login_hr(credentials: UserLogin, db: Session = Depends(get_db)):
             "avatar_url": user.avatar_url,
             "organization": org_dict
         }
+    }
+
+def _resolve_hr_invite_token(db: Session, raw_token: str):
+    cleaned = (raw_token or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invite token is required.")
+
+    now = datetime.now(timezone.utc)
+    inv = db.query(OrganizationInvitation).filter(OrganizationInvitation.token == cleaned).first()
+    if inv:
+        if inv.status == "revoked":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This invitation has been revoked by an Admin.")
+        if inv.status == "accepted":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This invitation has already been used.")
+        exp = inv.expires_at.replace(tzinfo=timezone.utc) if (inv.expires_at and inv.expires_at.tzinfo is None) else inv.expires_at
+        if exp and exp < now:
+            inv.status = "expired"
+            db.commit()
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This invitation has expired.")
+        return ("direct", inv)
+
+    lnk = db.query(OrganizationInviteLink).filter(OrganizationInviteLink.token == cleaned).first()
+    if lnk:
+        if not lnk.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This shareable invite link has been revoked.")
+        exp = lnk.expires_at.replace(tzinfo=timezone.utc) if (lnk.expires_at and lnk.expires_at.tzinfo is None) else lnk.expires_at
+        if exp and exp < now:
+            lnk.is_active = False
+            lnk.revoked_at = now
+            db.commit()
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This shareable invite link has expired.")
+        if lnk.max_uses is not None and lnk.uses_count >= lnk.max_uses:
+            lnk.is_active = False
+            lnk.revoked_at = now
+            db.commit()
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This shareable invite link has reached its maximum uses.")
+        return ("share_link", lnk)
+
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid or expired invitation token.")
+
+
+@router.get("/hr/invite-preview")
+def preview_hr_invitation(token: str = Query(...), db: Session = Depends(get_db)):
+    kind, obj = _resolve_hr_invite_token(db, token)
+    org = obj.organization
+    if kind == "direct":
+        spec = get_org_role_spec(obj.role)
+        return {
+            "valid": True,
+            "invite_type": "direct",
+            "organization_id": org.id,
+            "organization_name": org.name,
+            "organization_slug": org.slug,
+            "email": obj.email,
+            "full_name": obj.full_name,
+            "assigned_role": spec["role"],
+            "assigned_role_label": spec["label"],
+            "domain_restriction_enabled": False,
+            "allowed_domain": None,
+        }
+    spec = get_org_role_spec(obj.default_role)
+    return {
+        "valid": True,
+        "invite_type": "share_link",
+        "organization_id": org.id,
+        "organization_name": org.name,
+        "organization_slug": org.slug,
+        "email": None,
+        "full_name": None,
+        "assigned_role": spec["role"],
+        "assigned_role_label": spec["label"],
+        "domain_restriction_enabled": obj.domain_restriction_enabled,
+        "allowed_domain": obj.allowed_domain,
+    }
+
+
+@router.post("/hr/accept-invite", response_model=Token, status_code=status.HTTP_201_CREATED)
+def accept_hr_invitation(payload: AcceptInviteRequest, db: Session = Depends(get_db)):
+    kind, obj = _resolve_hr_invite_token(db, payload.token)
+    clean_email = str(payload.email).strip().lower()
+    org = obj.organization
+
+    if kind == "direct":
+        if clean_email != obj.email.lower():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"This invitation was issued specifically for {obj.email}.",
+            )
+        assigned_role = normalize_org_role(obj.role)
+        scope = obj.scope
+        scoped_job_ids = obj.scoped_job_ids or []
+    else:
+        if obj.domain_restriction_enabled and obj.allowed_domain:
+            dom = obj.allowed_domain.lstrip("@").lower()
+            if not clean_email.endswith(f"@{dom}"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=f"Sign-ups with this link are restricted to @{dom} email addresses.",
+                )
+        assigned_role = normalize_org_role(obj.default_role)
+        scope = "all_jobs"
+        scoped_job_ids = []
+        seat_limit = get_org_seat_limit(org.plan, org.seat_limit)
+        active_seats = db.query(OrganizationMembership).filter(OrganizationMembership.organization_id == org.id).count()
+        pending_invites = db.query(OrganizationInvitation).filter(
+            OrganizationInvitation.organization_id == org.id,
+            OrganizationInvitation.status == "pending",
+        ).count()
+        if seat_limit > 0 and (active_seats + pending_invites) >= seat_limit:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail=f"Organization seat limit ({seat_limit}) reached. Contact your administrator.",
+            )
+
+    existing_user = db.query(User).filter(User.email == clean_email).first()
+    if existing_user:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Please sign in or contact your organization admin.",
+        )
+
+    new_hr = User(
+        email=clean_email,
+        hashed_password=hash_password(payload.password),
+        full_name=payload.full_name.strip(),
+        phone=payload.phone,
+        role="hr",
+        is_active=True,
+    )
+    db.add(new_hr)
+    db.commit()
+    db.refresh(new_hr)
+
+    membership = OrganizationMembership(
+        organization_id=org.id,
+        user_id=new_hr.id,
+        role=assigned_role,
+    )
+    db.add(membership)
+    db.commit()
+    db.refresh(membership)
+
+    now = datetime.now(timezone.utc)
+    access = OrganizationMemberAccess(
+        membership_id=membership.id,
+        scope=scope,
+        scoped_job_ids=scoped_job_ids,
+        last_active_at=now,
+    )
+    db.add(access)
+
+    if kind == "direct":
+        obj.status = "accepted"
+        obj.uses_count = (obj.uses_count or 0) + 1
+        obj.accepted_at = now
+    else:
+        obj.uses_count = (obj.uses_count or 0) + 1
+        if obj.max_uses is not None and obj.uses_count >= obj.max_uses:
+            obj.is_active = False
+            obj.revoked_at = now
+    db.commit()
+
+    record_audit_log(
+        db=db,
+        organization_id=org.id,
+        actor_id=new_hr.id,
+        actor_role=assigned_role,
+        action="ORG_INVITE_ACCEPTED",
+        resource_type="organization_membership",
+        resource_id=membership.id,
+        details_json={"email": clean_email, "target_name": new_hr.full_name, "target_email": clean_email, "role": assigned_role, "invite_type": kind},
+    )
+
+    spec = get_org_role_spec(assigned_role)
+    access_token = create_access_token(subject=new_hr.id, role="hr")
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": new_hr.id,
+            "email": new_hr.email,
+            "full_name": new_hr.full_name,
+            "role": new_hr.role,
+            "organization": {
+                "id": org.id,
+                "name": org.name,
+                "slug": org.slug,
+                "plan": org.plan,
+                "membership_role": assigned_role,
+                "membership_role_label": spec["label"],
+                "capabilities": spec["capabilities"],
+            },
+        },
     }
 
 @router.get("/me")
@@ -227,12 +438,16 @@ def get_current_user_profile(user: User = Depends(get_current_user), db: Session
     if user.role == "hr":
         membership = db.query(OrganizationMembership).filter(OrganizationMembership.user_id == user.id).first()
         if membership and membership.organization:
+            norm_role = normalize_org_role(membership.role)
+            spec = get_org_role_spec(norm_role)
             user_data["organization"] = {
                 "id": membership.organization.id,
                 "name": membership.organization.name,
                 "slug": membership.organization.slug,
                 "plan": membership.organization.plan,
-                "membership_role": membership.role
+                "membership_role": norm_role,
+                "membership_role_label": spec["label"],
+                "capabilities": spec["capabilities"],
             }
     elif user.role == "candidate":
         if user.candidate_profile:

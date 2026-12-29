@@ -1,7 +1,10 @@
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.api.deps import get_db, require_candidate, require_hr, get_current_hr_membership, get_current_user
+from app.api.deps import (
+    get_db, require_candidate, require_hr, get_current_hr_membership, get_current_user,
+    require_org_capability, ensure_hr_job_access
+)
 from app.models.models import (
     Application, ApplicationStatusHistory, Job, ResumeFile, User, OrganizationMembership,
     InterviewSession, InterviewReport, InterviewQuestion, InterviewAnswer, HiringDecision
@@ -228,7 +231,9 @@ def get_application_details(
 def list_job_applicants(
     job_id: str,
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("view_candidates", "Access denied: Your role does not include applicant list access.")
+    ),
     db: Session = Depends(get_db)
 ):
     """HR views all applicants for a job under their organization."""
@@ -238,6 +243,7 @@ def list_job_applicants(
     ).first()
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found or access denied")
+    ensure_hr_job_access(db, membership, job.id)
 
     apps = db.query(Application).filter(Application.job_id == job.id).order_by(Application.applied_at.desc()).all()
     results = []
@@ -330,6 +336,7 @@ def get_application_scorecard(
         membership = db.query(OrganizationMembership).filter(OrganizationMembership.user_id == current_user.id).first()
         if not membership or job.organization_id != membership.organization_id:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to candidate from another organization")
+        ensure_hr_job_access(db, membership, job.id)
     else:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized role")
 

@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.database import engine, Base, SessionLocal
-from app.services.seed_service import seed_database
+from app.services.seed_service import seed_database, ensure_schema_columns, ensure_primary_hr_admin
 from app.services.decision_service import recover_historical_decisions
 from app.services.activity_service import backfill_historical_recruitment_activities
 
@@ -27,11 +27,14 @@ from app.api.v1.analytics import router as analytics_router, audit_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: Ensure tables exist & seed demo data
+    # Startup: Ensure tables & additive schema columns exist, seed demo data, restore admin
     Base.metadata.create_all(bind=engine)
+    ensure_schema_columns(engine)
     db = SessionLocal()
     try:
         seed_database(db)
+        if ensure_primary_hr_admin(db):
+            print("[RBAC Migration] Restored primary administrator role for hr@smartrecruit.io in global-tech.")
         recovered = recover_historical_decisions(db)
         if recovered > 0:
             print(f"[Decision History Migration] Successfully recovered {recovered} historical decision records.")

@@ -1,7 +1,10 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from app.api.deps import get_db, require_hr, get_current_hr_membership, get_current_user
+from app.api.deps import (
+    get_db, require_hr, get_current_hr_membership, get_current_user,
+    require_org_capability, get_member_accessible_job_ids, ensure_hr_job_access
+)
 from app.models.models import Job, User, OrganizationMembership, Application
 from app.schemas.schemas import JobCreate, JobUpdate, JobOut
 from app.services.notification_service import record_audit_log
@@ -42,7 +45,11 @@ def list_organization_jobs(
     db: Session = Depends(get_db)
 ):
     """HR endpoint to manage all organizational jobs (published, draft, paused, closed)."""
-    jobs = db.query(Job).filter(Job.organization_id == membership.organization_id).order_by(Job.created_at.desc()).all()
+    query = db.query(Job).filter(Job.organization_id == membership.organization_id)
+    allowed_ids = get_member_accessible_job_ids(db, membership)
+    if allowed_ids is not None:
+        query = query.filter(Job.id.in_(allowed_ids)) if allowed_ids else query.filter(Job.id == "__none__")
+    jobs = query.order_by(Job.created_at.desc()).all()
     results = []
     for j in jobs:
         out = JobOut.model_validate(j)
@@ -79,7 +86,9 @@ def dedup_skills(items: Optional[List[str]]) -> List[str]:
 def create_job(
     job_in: JobCreate,
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("create_jobs", "Access denied: Only Admins and Recruiters can create job postings.")
+    ),
     db: Session = Depends(get_db)
 ):
     """HR endpoint to create a new job opening under their tenant."""
@@ -139,7 +148,9 @@ def update_job(
     job_id: str,
     job_in: JobUpdate,
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("edit_jobs", "Access denied: Only Admins and Recruiters can modify job postings.")
+    ),
     db: Session = Depends(get_db)
 ):
     """HR endpoint to update an existing job posting."""
@@ -149,6 +160,7 @@ def update_job(
     ).first()
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found or access denied")
+    ensure_hr_job_access(db, membership, job.id)
 
     update_data = job_in.model_dump(exclude_unset=True)
     for field, val in update_data.items():
@@ -177,7 +189,9 @@ def update_job(
 def delete_job(
     job_id: str,
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("edit_jobs", "Access denied: Only Admins and Recruiters can delete job postings.")
+    ),
     db: Session = Depends(get_db)
 ):
     job = db.query(Job).filter(
@@ -186,6 +200,7 @@ def delete_job(
     ).first()
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found or access denied")
+    ensure_hr_job_access(db, membership, job.id)
 
     db.delete(job)
     db.commit()
@@ -216,7 +231,9 @@ def list_hr_jobs_direct(
 def create_hr_job_direct(
     job_in: JobCreate,
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("create_jobs", "Access denied: Only Admins and Recruiters can create job postings.")
+    ),
     db: Session = Depends(get_db)
 ):
     """Create and publish a new job opening under the current HR recruiter's tenancy."""

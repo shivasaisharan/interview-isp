@@ -2,7 +2,7 @@ from typing import Dict, Any, List, Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
-from app.api.deps import get_db, require_hr, get_current_hr_membership
+from app.api.deps import get_db, require_hr, get_current_hr_membership, require_org_capability
 from app.models.models import Job, Application, InterviewSession, HiringDecision, AuditEvent, User, OrganizationMembership
 from app.schemas.schemas import ResolvedAuditEventOut, AuditTrailSummaryOut, AuditTrailPageOut
 from app.services.audit_service import (
@@ -17,7 +17,9 @@ audit_router = APIRouter(prefix="/hr/audit-trail", tags=["HR Compliance Audit Tr
 @router.get("/metrics")
 def get_hr_analytics_overview(
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("view_analytics", "Access denied: Your role does not permit viewing organization analytics.")
+    ),
     db: Session = Depends(get_db)
 ):
     org_id = membership.organization_id
@@ -61,7 +63,9 @@ def get_hr_analytics_overview(
 @router.get("/audit-summary", response_model=AuditTrailSummaryOut)
 def get_audit_trail_summary(
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("view_audit", "Access denied: Your role does not permit viewing audit logs.")
+    ),
     db: Session = Depends(get_db)
 ):
     """Returns summary metrics across audit categories for the organization."""
@@ -82,7 +86,9 @@ def get_compliance_audit_trail_page(
     page: int = Query(1, ge=1),
     page_size: int = Query(15, ge=1, le=100),
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("view_audit", "Access denied: Your role does not permit viewing compliance audit logs.")
+    ),
     db: Session = Depends(get_db)
 ):
     """
@@ -109,7 +115,9 @@ def get_compliance_audit_trail_page(
 @router.get("/audit-logs/export")
 def export_audit_trail(
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("view_audit", "Access denied: Your role does not permit exporting compliance audit logs.")
+    ),
     db: Session = Depends(get_db)
 ):
     """Exports the complete immutable compliance audit trail as an official CSV report."""
@@ -128,7 +136,9 @@ def get_compliance_audit_trail_legacy(
     search: Optional[str] = Query(None),
     limit: int = Query(50, ge=1, le=200),
     hr_user: User = Depends(require_hr),
-    membership: OrganizationMembership = Depends(get_current_hr_membership),
+    membership: OrganizationMembership = Depends(
+        require_org_capability("view_audit", "Access denied: Your role does not permit viewing audit logs.")
+    ),
     db: Session = Depends(get_db)
 ):
     """Legacy backward-compatible audit log endpoint returning resolved audit items."""

@@ -654,3 +654,47 @@ class AuditTrailPageOut(BaseModel):
     page: int
     page_size: int
     total_pages: int
+
+
+# --- Organization Team RBAC & Invitations ---
+class InviteMemberRequest(BaseModel):
+    email: EmailStr
+    full_name: Optional[str] = None
+    role: str = "recruiter"
+    scope: str = "all_jobs"
+    scoped_job_ids: List[str] = []
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_invite_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
+
+class MemberRoleUpdateRequest(BaseModel):
+    role: str
+
+
+class MemberAccessUpdateRequest(BaseModel):
+    scope: str = "all_jobs"
+    scoped_job_ids: List[str] = []
+
+
+class ShareLinkConfigRequest(BaseModel):
+    default_role: str = "recruiter"
+    expiration_preset: str = "7_days"
+    max_uses: Optional[int] = Field(None, ge=1, le=10000)
+    domain_restriction_enabled: bool = False
+    allowed_domain: Optional[str] = None
+
+
+class AcceptInviteRequest(BaseModel):
+    token: str
+    email: EmailStr
+    password: str = Field(..., min_length=6)
+    full_name: str
+    phone: Optional[str] = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_accept_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
