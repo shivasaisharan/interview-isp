@@ -76,12 +76,17 @@ export async function getValidAuthToken() {
         }
       }
     }
-  } catch (e) {
+  } catch {
     // ignore parsing errors
   }
 
   // Return existing token even if near expiry if no other valid token was found
   return token || null;
+}
+
+export function hasValidStoredToken() {
+  const token = localStorage.getItem('smart_recruit_token');
+  return Boolean(token && !isJwtExpired(token));
 }
 
 api.interceptors.request.use(async (config) => {
@@ -96,9 +101,15 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    const reqUrl = originalRequest?.url || '';
+    const isAuthCredentialEndpoint =
+      reqUrl.includes('/auth/candidate/login') ||
+      reqUrl.includes('/auth/hr/login') ||
+      reqUrl.includes('/auth/candidate/register') ||
+      reqUrl.includes('/auth/hr/register');
 
-    // Handle token expiration & retry once on 401
-    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+    // Handle token expiration & retry once on 401 when Supabase session refresh is available
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthCredentialEndpoint) {
       originalRequest._retry = true;
       if (isSupabaseConfigured) {
         try {
@@ -113,20 +124,23 @@ api.interceptors.response.use(
           console.warn('Supabase session refresh failed on 401:', refreshErr);
         }
       }
+
+      // Genuine 401 after retry/fallback: clear invalid session token & notify AuthContext cleanly
+      localStorage.removeItem('smart_recruit_token');
+      localStorage.removeItem('smart_recruit_user');
+      window.dispatchEvent(new CustomEvent('auth:session-expired', {
+        detail: { message: error.response?.data?.detail || 'Session expired' }
+      }));
     }
 
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+    // Never clear valid session tokens for unrelated 403 authorization errors;
+    // only clear if the underlying user account no longer exists.
+    if (error.response?.status === 401 || error.response?.status === 403) {
       const detail = error.response.data?.detail;
-      if (typeof detail === 'string') {
-        // Clear tokens only for explicit role permission rejections or invalid deleted accounts
-        if (
-          detail.includes("Candidate portal permission required") ||
-          detail.includes("HR Recruiter portal permission required") ||
-          detail.includes("User associated with token no longer exists")
-        ) {
-          localStorage.removeItem('smart_recruit_token');
-          localStorage.removeItem('smart_recruit_user');
-        }
+      if (typeof detail === 'string' && detail.includes("User associated with token no longer exists")) {
+        localStorage.removeItem('smart_recruit_token');
+        localStorage.removeItem('smart_recruit_user');
+        window.dispatchEvent(new CustomEvent('auth:session-expired', { detail: { message: detail } }));
       }
     }
     return Promise.reject(error);

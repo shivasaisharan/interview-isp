@@ -1,7 +1,6 @@
 import React from 'react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { ArrowDown, CheckCircle2, ShieldCheck, UserCheck, Bot, FileText, Award } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function HowItWorksPage() {
@@ -16,17 +15,17 @@ export default function HowItWorksPage() {
       title: "2. Candidate Application & Resume Parsing",
       actor: "Candidate Applicant",
       badge: "Candidate Action",
-      desc: "Candidates apply with their PDF resume. Smart Recruit extracts technical competencies and calculates semantic similarity without human intervention delay."
+      desc: "Candidates apply with their PDF resume. End-to-End extracts technical competencies and calculates semantic similarity without human intervention delay."
     },
     {
-      title: "3. Turn-by-Turn AI Mock Interview",
-      actor: "Smart Recruit AI Engine",
+      title: "3. Voice & Text AI Mock Interview",
+      actor: "End-to-End AI Engine",
       badge: "AI Assessment",
       desc: "Candidates enter the interactive interview room. The AI asks context-aware technical, architectural, and behavioral questions with voice & audio synthesis."
     },
     {
       title: "4. Multi-Dimensional Scorecard & Top-5 Board",
-      actor: "Smart Recruit AI Engine",
+      actor: "End-to-End AI Engine",
       badge: "AI Recommendation",
       desc: "The engine scores answers across 5 dimensions (35% Tech, 25% Problem-solving, 20% Skills, 10% Comm, 10% Project) and recommends the top 5 eligible candidates."
     },
@@ -43,10 +42,10 @@ export default function HowItWorksPage() {
       <Navbar />
       <div className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 text-center">
-          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Recruitment Process</span>
-          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">How Smart Recruit Operates</h1>
+          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">End-to-End Workflow</span>
+          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">How End-to-End Works</h1>
           <p className="mt-3 text-slate-600 text-sm max-w-2xl mx-auto">
-            A transparent division of responsibility: AI evaluates and recommends; authorized HR professionals make final hiring determinations.
+            Intelligent Resume Analysis, Smart Candidate Matching and AI-Powered Mock Interviews — with authorized HR professionals making every final hiring determination.
           </p>
         </div>
       </div>

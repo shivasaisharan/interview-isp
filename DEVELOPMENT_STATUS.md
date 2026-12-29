@@ -1,6 +1,7 @@
-# Smart Recruit — Architecture & Implementation Status
-**Last Updated:** October 30, 2026  
-**Platform Status:** Operational (FastAPI + React 19 + Faster-Whisper + S-BERT + SQLite/PostgreSQL)  
+# End-to-End Platform Status & Architecture
+**Tagline:** Intelligent Resume Analysis, Smart Candidate Matching and AI-Powered Mock Interviews.  
+**Last Updated:** December 2026  
+**Platform Status:** Operational (FastAPI + React 19 + Faster-Whisper + OpenCV/YOLOv8 + SQLite/PostgreSQL)  
 **Core Directive:** **AI Recommends. HR Decides.**
 
 ---
@@ -198,7 +199,7 @@ The HR Portal's **Immutable Responsible AI Compliance Audit Trail** (`HrAnalytic
   - Resolves `job_id` → Job position/title, department, reference (`JOB-XXXXXX`), and Organization name.
   - Resolves `actor_id` → HR recruiter name, employee reference (`HR-XXXXXX`), and designation (`Recruiter Admin`, `Senior Recruiter`, `HR Recruiter`) derived from `OrganizationMembership`.
   - Resolves status transitions (`previous_status` → `new_status`) and decision rationale notes.
-  - Safe fallbacks for deleted or general organizational events ("General Organization Action", "Smart Recruit Enterprise").
+  - Safe fallbacks for deleted or general organizational events ("General Organization Action", "End-to-End Organization").
 - **Centralized Event Type Mapping:** Maps database actions to human-readable labels (`candidate_accepted` → "Candidate Accepted", `FINAL_HIRING_DECISION` → "Final Hiring Decision Recorded", `APPLICATION_STATUS_UPDATED` → "Application Status Updated", `INTERVIEW_VIOLATION` → "Interview Security Event Recorded", etc.) across 6 distinct categories.
 - **Strict Immutability Enforced:** Zero historical records modified or deleted; display data is resolved dynamically at query time while preserving the original `details_json` and timestamps.
 - **REST APIs:**

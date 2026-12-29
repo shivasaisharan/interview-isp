@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Briefcase, FileText, Bot, Clock, ArrowRight, CheckCircle2, AlertCircle, Sparkles, TrendingUp
+  FileText, Bot, ArrowRight, CheckCircle2, Sparkles
 } from 'lucide-react';
 import api from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function CandidateDashboard() {
   const { user } = useAuth();
@@ -50,13 +50,13 @@ export default function CandidateDashboard() {
       <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-brand-900 via-indigo-900 to-slate-900 text-white shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-brand-500/20 text-brand-300 border border-brand-400/20 mb-3 inline-block">
-            Candidate Overview
+            Candidate Dashboard • End-to-End
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             Welcome back, {user?.full_name}!
           </h1>
           <p className="mt-1 text-sm text-slate-300 max-w-xl">
-            Track your open applications, practice with the turn-by-turn AI interview room, and inspect your objective technical scorecards.
+            Parse your resume for skill extraction, match with open jobs, complete voice or text AI mock interviews, and review your scorecards.
           </p>
         </div>
         <div className="flex gap-3">
@@ -173,11 +173,11 @@ export default function CandidateDashboard() {
           <div className="p-6 rounded-2xl bg-gradient-to-r from-brand-50 to-indigo-50 border border-brand-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-brand-700 block mb-1">
-                Turn-by-Turn Audio & Voice Practice
+                Voice & Text AI Mock Interview Practice
               </span>
-              <h3 className="text-base font-bold text-slate-900">Prepare with Real-Time AI Interviews</h3>
+              <h3 className="text-base font-bold text-slate-900">Prepare with Interactive AI Mock Interviews</h3>
               <p className="text-xs text-slate-600 max-w-md mt-1">
-                Practice answering dynamic questions tailored to your resume with speech synthesis and voice recognition.
+                Practice answering AI-generated questions tailored to your resume using voice recognition or written text responses.
               </p>
             </div>
             <Link

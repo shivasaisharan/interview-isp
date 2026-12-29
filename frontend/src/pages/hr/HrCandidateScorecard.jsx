@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer
 } from 'recharts';
 import {
-  ArrowLeft, Award, CheckCircle2, AlertTriangle, AlertOctagon,
-  ShieldCheck, ShieldAlert, Clock, User, Briefcase, FileText,
-  ChevronDown, ChevronUp, Lock, CheckSquare, MessageSquare, Sparkles, AlertCircle
+  ArrowLeft, CheckCircle2, XCircle, AlertTriangle, AlertOctagon,
+  ShieldCheck, ShieldAlert, ChevronDown, ChevronUp, CheckSquare, MessageSquare, Sparkles, AlertCircle
 } from 'lucide-react';
 import api from '../../services/api';
 import HrProctoringReviewPlayer from '../../components/HrProctoringReviewPlayer';
@@ -29,7 +28,7 @@ export default function HrCandidateScorecard() {
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [decisionSuccess, setDecisionSuccess] = useState('');
 
-  const fetchScorecard = async () => {
+  const fetchScorecard = useCallback(async () => {
     try {
       setLoading(true);
       // Support fetching by applicationId or candidateId
@@ -53,11 +52,14 @@ export default function HrCandidateScorecard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [applicationId, candidateId]);
 
   useEffect(() => {
-    fetchScorecard();
-  }, [applicationId, candidateId]);
+    const timer = setTimeout(() => {
+      void fetchScorecard();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchScorecard]);
 
   const toggleQuestion = (index) => {
     setExpandedQuestions(prev => ({
@@ -345,7 +347,7 @@ export default function HrCandidateScorecard() {
               Section D • Question-Wise Evaluation & Full Transcripts
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Chronological turn-by-turn interview transcripts, AI evaluations, expected concepts, and scores.
+              Chronological AI mock interview transcripts (voice/text), evaluations, expected concepts, and scores.
             </p>
           </div>
           <span className="text-xs text-slate-400 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
@@ -568,7 +570,7 @@ export default function HrCandidateScorecard() {
             <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">Human Authorization</span>
             <h3 className="text-lg font-bold text-white">Record Final Recruiter Hiring Decision</h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Smart Recruit Directive: AI recommends and scores. The authorized human recruiter holds final hiring authority.
+              End-to-End Directive: AI recommends and scores. The authorized human recruiter holds final hiring authority.
             </p>
           </div>
 

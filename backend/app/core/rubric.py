@@ -1,5 +1,5 @@
 """
-Rubric & Scoring Models for Smart Recruit AI
+Rubric & Scoring Models for End-to-End AI
 Configurable, transparent, explainable weights.
 """
 
@@ -56,7 +56,7 @@ def calculate_interview_composite_score(scores: dict) -> float:
 
 def calculate_composite_rank_score(resume_match: float, interview_score: float, required_skills: float) -> float:
     """
-    Authoritative composite ranking formula for Smart Recruit:
+    Authoritative composite ranking formula for End-to-End:
     Overall Candidate Fit = (Resume Match * 0.40) + (Interview Assessment * 0.40) + (Verified Skills * 0.20)
     All inputs normalized to 0-100 scale.
     Example: (31.6 * 0.40) + (0.8 * 0.40) + (41.7 * 0.20) = 12.64 + 0.32 + 8.34 = 21.3%

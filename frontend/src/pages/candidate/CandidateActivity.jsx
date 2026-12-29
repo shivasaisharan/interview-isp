@@ -9,19 +9,14 @@ import {
   Briefcase,
   Award,
   XCircle,
-  Upload,
   Trash2,
   Calendar,
   Search,
-  ArrowUpDown,
-  Filter,
   RefreshCw,
   Building2,
   ChevronLeft,
   ChevronRight,
-  TrendingUp,
-  Tag,
-  AlertCircle
+  TrendingUp
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -32,6 +27,24 @@ const CATEGORIES = [
   { id: 'interview', label: 'AI Interviews', countKey: 'interviews_completed' },
   { id: 'decision', label: 'Hiring Decisions', countKey: 'applications_accepted' },
 ];
+
+function formatRelativeTime(isoString, referenceMs) {
+  if (!isoString) return '';
+  try {
+    const diffMs = referenceMs - new Date(isoString).getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 30) return `${diffDays}d ago`;
+    return '';
+  } catch {
+    return '';
+  }
+}
 
 export default function CandidateActivity() {
   const [activities, setActivities] = useState([]);
@@ -55,6 +68,7 @@ export default function CandidateActivity() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [sortOrder, setSortOrder] = useState('desc');
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Debounce search input
   useEffect(() => {
@@ -111,6 +125,7 @@ export default function CandidateActivity() {
         setActivities(res.data.items || []);
         setTotalCount(res.data.total || 0);
         setTotalPages(res.data.total_pages || 1);
+        setNowMs(Date.now());
       }
     } catch (err) {
       console.error('Failed to fetch recruitment activities:', err);
@@ -121,11 +136,17 @@ export default function CandidateActivity() {
   }, [activeCategory, debouncedSearch, startDate, endDate, sortOrder, page]);
 
   useEffect(() => {
-    fetchSummary();
+    const timer = setTimeout(() => {
+      void fetchSummary();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchSummary]);
 
   useEffect(() => {
-    fetchActivities();
+    const timer = setTimeout(() => {
+      void fetchActivities();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchActivities]);
 
   const handleRefresh = async () => {
@@ -241,23 +262,7 @@ export default function CandidateActivity() {
     }
   };
 
-  const getRelativeTime = (isoString) => {
-    if (!isoString) return '';
-    try {
-      const diffMs = Date.now() - new Date(isoString).getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-      if (diffMins < 1) return 'Just now';
-      if (diffMins < 60) return `${diffMins}m ago`;
-      const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `${diffHours}h ago`;
-      const diffDays = Math.floor(diffHours / 24);
-      if (diffDays === 1) return 'Yesterday';
-      if (diffDays < 30) return `${diffDays}d ago`;
-      return '';
-    } catch {
-      return '';
-    }
-  };
+  const getRelativeTime = (isoString) => formatRelativeTime(isoString, nowMs);
 
   const hasActiveFilters =
     activeCategory !== 'all' ||
@@ -356,7 +361,7 @@ export default function CandidateActivity() {
           </div>
           <p className="text-[11px] text-slate-500 mt-3 flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-teal-500"></span>
-            Verified turn-by-turn AI interview sessions
+            Completed voice & text AI mock interviews
           </p>
         </div>
 

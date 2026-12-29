@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import {
   Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer
 } from 'recharts';
-import { Award, CheckCircle2, AlertTriangle, ArrowLeft, Bot, Sparkles, BookOpen } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, ArrowLeft, BookOpen } from 'lucide-react';
 import api from '../../services/api';
 
 export default function CandidateReport() {
@@ -62,7 +62,7 @@ export default function CandidateReport() {
       <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-brand-900 via-indigo-900 to-slate-900 text-white shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
         <div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-brand-500/20 text-brand-300 border border-brand-400/20 mb-2 inline-block">
-            Official Interview Evaluation Scorecard
+            AI Mock Interview Performance Scorecard
           </span>
           <h1 className="text-2xl font-extrabold tracking-tight">{report.job_title}</h1>
           <p className="text-xs text-slate-300 mt-1">Evaluated on {new Date(report.created_at).toLocaleDateString()} • Rubric v{report.rubric_version}</p>

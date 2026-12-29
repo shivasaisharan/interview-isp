@@ -1,8 +1,7 @@
 import React from 'react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { Sparkles, Bot, Award, ShieldCheck, CheckCircle2, Cpu, EyeOff, Layers } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Bot, Award, CheckCircle2, EyeOff } from 'lucide-react';
 
 export default function FeaturesPage() {
   return (
@@ -11,10 +10,10 @@ export default function FeaturesPage() {
       <div className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto">
-            <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Product Deep-Dive</span>
-            <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">Enterprise Recruitment Architecture</h1>
+            <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">End-to-End • Platform Capabilities</span>
+            <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">End-to-End Architecture &amp; AI Modules</h1>
             <p className="mt-3 text-slate-600">
-              Explore the core engineering innovations powering Smart Recruit's intelligent evaluation and ethical hiring engine.
+              Explore the core NLP resume parsing, skill extraction, job matching, voice/text AI mock interview, and human-controlled hiring modules powering End-to-End.
             </p>
           </div>
         </div>
@@ -103,7 +102,7 @@ export default function FeaturesPage() {
             </div>
             <h2 className="text-2xl font-bold text-slate-900 mb-3">3. Top-5 Rankings & Human Hiring Control</h2>
             <p className="text-slate-600 text-sm leading-relaxed mb-4">
-              Calculates an explainable ranking for each opening: 30% resume match, 50% interview score, and 20% required skills coverage.
+              Calculates an explainable composite score for each opening: 40% resume match, 40% AI interview evaluation, and 20% required skills coverage.
               Presents up to five top eligible candidates to HR recruiters, who exclusively hold final authority to select, reject, or issue offers.
             </p>
             <ul className="space-y-2 text-sm text-slate-700">

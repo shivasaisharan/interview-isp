@@ -30,7 +30,7 @@ def list_published_jobs(
     results = []
     for j in jobs:
         out = JobOut.model_validate(j)
-        out.organization_name = j.organization.name if j.organization else "Smart Recruit Client"
+        out.organization_name = j.organization.name if j.organization else "End-to-End Client"
         out.applicants_count = len(j.applications)
         results.append(out)
     return results
@@ -57,7 +57,7 @@ def get_job_by_id(job_id: str, db: Session = Depends(get_db)):
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job opening not found")
     out = JobOut.model_validate(job)
-    out.organization_name = job.organization.name if job.organization else "Smart Recruit Client"
+    out.organization_name = job.organization.name if job.organization else "End-to-End Client"
     out.applicants_count = len(job.applications)
     return out
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertOctagon, RefreshCw, Home } from 'lucide-react';
+import { AlertOctagon, RefreshCw } from 'lucide-react';
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {

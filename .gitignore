@@ -24,6 +24,7 @@ yarn-error.log*
 .env
 .env.local
 .env.*.local
+.runtime_dev_key
 
 # OS files
 .DS_Store

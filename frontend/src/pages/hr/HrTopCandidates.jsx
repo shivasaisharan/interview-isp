@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
-  Award, ArrowLeft, ShieldCheck, CheckCircle2, AlertTriangle, Eye, CheckSquare, XCircle, Clock, ShieldAlert, Sparkles, X, Check, FileText
+  Award, ArrowLeft, CheckCircle2, AlertTriangle, Eye, XCircle, ShieldAlert, FileText
 } from 'lucide-react';
 import api from '../../services/api';
 import HrResumeViewer from '../../components/HrResumeViewer';
@@ -22,7 +22,7 @@ export default function HrTopCandidates() {
   const [submitting, setSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState({ type: '', text: '' });
 
-  const fetchTopCandidates = async () => {
+  const fetchTopCandidates = useCallback(async () => {
     try {
       const [jobRes, topRes] = await Promise.all([
         api.get(`/jobs/${jobId}`),
@@ -35,11 +35,14 @@ export default function HrTopCandidates() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [jobId]);
 
   useEffect(() => {
-    fetchTopCandidates();
-  }, [jobId]);
+    const timer = setTimeout(() => {
+      void fetchTopCandidates();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchTopCandidates]);
 
   // Open Accept Modal
   const handleOpenAccept = (cand) => {
@@ -152,7 +155,7 @@ export default function HrTopCandidates() {
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{job?.title}</h1>
           <p className="mt-1 text-xs text-slate-400 max-w-xl">
-            Ranked based on transparent composite model: 30% Resume Alignment + 50% Interview Evaluation + 20% Required Skills Coverage.
+            Ranked based on transparent composite model: 40% Resume Alignment + 40% AI Mock Interview Evaluation + 20% Required Skills Coverage.
           </p>
         </div>
         <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300 max-w-xs">

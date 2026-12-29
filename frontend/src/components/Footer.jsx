@@ -1,6 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, ShieldCheck, Heart } from 'lucide-react';
+import { Sparkles, ShieldCheck } from 'lucide-react';
+
+const CURRENT_YEAR = new Date().getFullYear();
 
 export default function Footer() {
   return (
@@ -13,13 +15,15 @@ export default function Footer() {
               <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white">
                 <Sparkles className="w-5 h-5" />
               </div>
-              <span className="text-xl font-bold tracking-tight text-white">
-                Smart<span className="text-brand-400">Recruit</span>
+              <span className="text-xl font-bold tracking-tight text-white whitespace-nowrap">
+                End<span className="text-brand-400">-to-End</span>
               </span>
             </div>
+            <p className="text-xs font-semibold text-brand-400 uppercase tracking-wider mb-2">
+              End-to-End Platform
+            </p>
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm mb-4">
-              Next-generation AI recruitment SaaS empowering talent teams with automated screening,
-              turn-by-turn AI interviews, transparent candidate scoring, and strictly human-controlled hiring decisions.
+              Intelligent Resume Analysis, Smart Candidate Matching and AI-Powered Mock Interviews—backed by transparent scoring and strictly human-controlled HR hiring decisions.
             </p>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -47,7 +51,7 @@ export default function Footer() {
               <li><Link to="/candidate/register" className="hover:text-white transition-colors">Candidate Registration</Link></li>
               <li><Link to="/hr/login" className="hover:text-white transition-colors">HR Recruiter Sign In</Link></li>
               <li><Link to="/hr/register" className="hover:text-white transition-colors">HR Organization Onboarding</Link></li>
-              <li><Link to="/contact" className="hover:text-white transition-colors">Request Enterprise Demo</Link></li>
+              <li><Link to="/contact" className="hover:text-white transition-colors">Request Platform Demo</Link></li>
             </ul>
           </div>
 
@@ -64,9 +68,9 @@ export default function Footer() {
         </div>
 
         <div className="mt-12 pt-8 border-t border-slate-800 flex flex-col md:flex-row items-center justify-between text-xs text-slate-400 gap-4">
-          <p>© {new Date().getFullYear()} Smart Recruit SaaS Platform. All rights reserved.</p>
+          <p>© {CURRENT_YEAR} End-to-End. All rights reserved.</p>
           <p className="flex items-center gap-1">
-            Engineered for fair, consistent, and explainable hiring.
+            Intelligent Resume Analysis, Smart Candidate Matching &amp; AI-Powered Mock Interviews.
           </p>
         </div>
       </div>

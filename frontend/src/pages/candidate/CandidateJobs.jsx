@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -41,8 +41,7 @@ export default function CandidateJobs() {
   const [submitting, setSubmitting] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
 
-  const fetchJobs = async () => {
-    setLoading(true);
+  const fetchJobs = useCallback(async () => {
     try {
       const res = await api.get('/jobs', {
         params: { search: search || undefined, department: department || undefined }
@@ -53,24 +52,27 @@ export default function CandidateJobs() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, department]);
 
-  const fetchAppliedJobs = async () => {
+  const fetchAppliedJobs = useCallback(async () => {
     try {
       const res = await api.get('/applications/candidate/all');
       if (Array.isArray(res.data)) {
         const idSet = new Set(res.data.map((app) => app.job_id));
         setAppliedJobIds(idSet);
       }
-    } catch (err) {
+    } catch {
       // User might not be logged in or guest, ignore
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchJobs();
-    fetchAppliedJobs();
-  }, [department]);
+    const timer = setTimeout(() => {
+      void fetchJobs();
+      void fetchAppliedJobs();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchJobs, fetchAppliedJobs]);
 
   const openApplyModal = async (job) => {
     setApplyingJob(job);
@@ -215,7 +217,7 @@ export default function CandidateJobs() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Explore Open Positions</h1>
-        <p className="text-xs text-slate-500 mt-1">Browse active technical roles and apply with verified resume alignment.</p>
+        <p className="text-xs text-slate-500 mt-1">Browse active roles, verify resume-to-job eligibility, and apply with AI-parsed skills.</p>
       </div>
 
       {/* Filter Bar */}
@@ -271,7 +273,7 @@ export default function CandidateJobs() {
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-wider text-brand-600">
-                        {job.organization_name || 'Smart Recruit Organization'}
+                        {job.organization_name || 'End-to-End Organization'}
                       </span>
                       <h2 className="text-lg font-bold text-slate-900">{job.title}</h2>
                     </div>

@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CheckCircle2, XCircle, Clock, ShieldCheck, User, Briefcase,
-  Search, Filter, RotateCcw, Download, Calendar, ExternalLink,
-  ChevronLeft, ChevronRight, X, AlertCircle, Sparkles, FileText,
-  Building, CheckSquare, RefreshCw, UserCheck, Users
+  CheckCircle2, XCircle, ShieldCheck, User, Briefcase,
+  Search, Filter, RotateCcw, Download, Calendar,
+  ChevronLeft, ChevronRight, X, AlertCircle, FileText,
+  CheckSquare, RefreshCw, UserCheck
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -39,27 +39,27 @@ export default function HrDecisions() {
 
   // View Details Modal State
   const [selectedDecision, setSelectedDecision] = useState(null);
-  const [modalLoading, setModalLoading] = useState(false);
+  const [, setModalLoading] = useState(false);
 
   // Fetch Summary statistics
-  const fetchSummary = async () => {
+  const fetchSummary = useCallback(async () => {
     try {
       const res = await api.get('/hr/decisions/summary');
       setSummary(res.data);
     } catch (err) {
       console.error('Failed to load summary counts:', err);
     }
-  };
+  }, []);
 
   // Fetch Reviewers for dropdown dynamically from database
-  const fetchReviewers = async () => {
+  const fetchReviewers = useCallback(async () => {
     try {
       setLoadingReviewers(true);
       setReviewerError('');
       let res;
       try {
         res = await api.get('/hr/reviewers');
-      } catch (e) {
+      } catch {
         res = await api.get('/hr/decisions/reviewers');
       }
       setReviewers(res.data || []);
@@ -69,10 +69,10 @@ export default function HrDecisions() {
     } finally {
       setLoadingReviewers(false);
     }
-  };
+  }, []);
 
   // Fetch Decisions with query filters
-  const fetchDecisions = async (resetPage = false) => {
+  const fetchDecisions = useCallback(async (resetPage = false) => {
     try {
       setLoading(true);
       setError('');
@@ -102,18 +102,24 @@ export default function HrDecisions() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, pageSize, sortOrder, decisionType, candidateSearch, jobTitleSearch, reviewerFilter, startDate, endDate]);
 
   // Initial load
   useEffect(() => {
-    fetchSummary();
-    fetchReviewers();
-  }, []);
+    const timer = setTimeout(() => {
+      void fetchSummary();
+      void fetchReviewers();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchSummary, fetchReviewers]);
 
   // Fetch when filters or page change
   useEffect(() => {
-    fetchDecisions();
-  }, [page, decisionType, sortOrder]);
+    const timer = setTimeout(() => {
+      void fetchDecisions();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchDecisions]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -172,7 +178,7 @@ export default function HrDecisions() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-    } catch (err) {
+    } catch {
       alert('Failed to export decisions CSV.');
     }
   };

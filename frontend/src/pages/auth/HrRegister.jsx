@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Award, ArrowRight, Lock, Mail, User, Building2, Phone, AlertCircle } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { Award, ArrowRight, Lock, Mail, User, Building2, AlertCircle } from 'lucide-react';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function HrRegister() {
   const [formData, setFormData] = useState({
@@ -37,13 +37,13 @@ export default function HrRegister() {
           <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md">
             <Award className="w-5 h-5" />
           </div>
-          <span className="text-2xl font-bold tracking-tight text-white">
-            Smart<span className="text-indigo-400">Recruit</span>
+          <span className="text-2xl font-bold tracking-tight text-white whitespace-nowrap">
+            End<span className="text-indigo-400">-to-End</span>
           </span>
         </Link>
-        <h2 className="text-2xl font-extrabold text-white">Register Organization Tenancy</h2>
-        <p className="mt-2 text-xs text-slate-400">
-          Provision an isolated recruiter environment for your company, agency, or institution.
+        <h2 className="text-2xl font-extrabold text-white">Register HR Recruiter Organization</h2>
+        <p className="mt-1.5 text-xs text-slate-400">
+          Set up your hiring workspace for automated resume screening, AI interview evaluation, and candidate ranking.
         </p>
       </div>
 

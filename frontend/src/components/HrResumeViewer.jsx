@@ -12,12 +12,9 @@ import {
   FileText,
   AlertCircle,
   Loader2,
-  ExternalLink,
-  User,
   Briefcase,
   Hash,
-  Calendar,
-  FileCheck2
+  Calendar
 } from 'lucide-react';
 import api from '../services/api';
 
@@ -26,7 +23,6 @@ export default function HrResumeViewer({
   onClose,
   applicationId,
   candidateName = '',
-  candidateId = '',
   jobTitle = ''
 }) {
   const [loading, setLoading] = useState(true);
@@ -58,21 +54,24 @@ export default function HrResumeViewer({
 
   // Fetch resume metadata and load PDF content
   useEffect(() => {
-    if (!isOpen || !applicationId) {
-      cleanupBlob();
-      setBlobUrl(null);
-      setMeta(null);
-      setError(null);
-      return;
-    }
-
     let isMounted = true;
-    setLoading(true);
-    setError(null);
-    setZoom(100);
-    setCurrentPage(1);
 
     const loadResume = async () => {
+      if (!isOpen || !applicationId) {
+        cleanupBlob();
+        if (isMounted) {
+          setBlobUrl(null);
+          setMeta(null);
+          setError(null);
+        }
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+      setZoom(100);
+      setCurrentPage(1);
+
       try {
         // 1. Fetch resume application metadata
         const metaRes = await api.get(`/hr/applications/${applicationId}/resume`);
@@ -129,7 +128,7 @@ export default function HrResumeViewer({
           try {
             const errObj = JSON.parse(textPayload);
             throw new Error(errObj.detail || 'The storage server returned an error message instead of a PDF.');
-          } catch (jsonErr) {
+          } catch {
             if (textPayload.includes('<!doctype') || textPayload.includes('<html')) {
               throw new Error('Invalid PDF format: Server returned an HTML page instead of PDF document.');
             }
@@ -180,10 +179,13 @@ export default function HrResumeViewer({
       }
     };
 
-    loadResume();
+    const timer = setTimeout(() => {
+      void loadResume();
+    }, 0);
 
     return () => {
       isMounted = false;
+      clearTimeout(timer);
     };
   }, [isOpen, applicationId, reloadKey]);
 
@@ -250,7 +252,6 @@ export default function HrResumeViewer({
   const displayName = meta?.candidate_name || candidateName || 'Candidate';
   const displayJob = meta?.job_title || jobTitle || 'Position';
   const displayRef = meta?.application_reference || (applicationId ? `APP-${applicationId.slice(0, 8).toUpperCase()}` : 'APP-REF');
-  const displayCandId = meta?.candidate_id || candidateId || '';
   const uploadDate = meta?.resume?.uploaded_at ? new Date(meta.resume.uploaded_at).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -258,9 +259,6 @@ export default function HrResumeViewer({
   }) : 'Recorded in system';
 
   const fileSizeKb = meta?.resume?.file_size ? `${Math.round(meta.resume.file_size / 1024)} KB` : '';
-
-  // Constructed iframe source with zoom and page parameters
-  const iframeSrc = blobUrl ? `${blobUrl}#page=${currentPage}&zoom=${zoom}` : null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
@@ -518,7 +516,7 @@ export default function HrResumeViewer({
         <div className="px-6 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="font-mono text-slate-300">Smart Recruit Enterprise Document Security</span>
+            <span className="font-mono text-slate-300">End-to-End — Resume Parsing &amp; Document Viewer</span>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-slate-500">Read-Only Candidate Snapshot</span>

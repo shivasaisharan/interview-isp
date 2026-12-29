@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bot, Play, CheckCircle2, Clock, Sparkles, AlertCircle, ArrowRight } from 'lucide-react';
+import { Bot, Play, CheckCircle2, ArrowRight } from 'lucide-react';
 import api from '../../services/api';
 
 export default function CandidateInterviews() {
@@ -52,9 +52,9 @@ export default function CandidateInterviews() {
   return (
     <div className="max-w-4xl space-y-8">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">AI Turn-by-Turn Interview Lobby</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">AI Mock Interview Lobby</h1>
         <p className="text-xs text-slate-500 mt-1">
-          Take scheduled technical and behavioral interviews calibrated to target job requirements.
+          Complete interactive voice or text AI mock interviews generated from your parsed resume and job description.
         </p>
       </div>
 

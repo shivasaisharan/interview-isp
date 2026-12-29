@@ -1,10 +1,10 @@
 import React from 'react';
-import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard, Briefcase, FileText, Bot, Clock, Bell, User, Settings, LogOut, Sparkles
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { useNotifications } from '../context/NotificationContext';
+import { useAuth } from '../hooks/useAuth';
+import { useNotifications } from '../hooks/useNotifications';
 
 export default function CandidateLayout() {
   const { user, isCandidate, logout, loading } = useAuth();
@@ -14,20 +14,19 @@ export default function CandidateLayout() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 gap-3">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand-600"></div>
+        <p className="text-xs font-semibold text-slate-600">Loading End-to-End Candidate Portal...</p>
       </div>
     );
   }
 
   if (!user) {
-    navigate('/candidate/login');
-    return null;
+    return <Navigate to="/candidate/login" replace />;
   }
 
   if (!isCandidate) {
-    navigate('/hr/dashboard');
-    return null;
+    return <Navigate to="/hr/dashboard" replace />;
   }
 
   const isInterviewRoom = location.pathname.includes('/candidate/interviews/');
@@ -59,7 +58,7 @@ export default function CandidateLayout() {
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-900 leading-tight">Smart<span className="text-brand-600">Recruit</span></h1>
+              <h1 className="text-base font-bold text-slate-900 leading-tight whitespace-nowrap">End<span className="text-brand-600">-to-End</span></h1>
               <span className="text-xs font-medium text-slate-500">Candidate Portal</span>
             </div>
           </div>
@@ -124,6 +123,9 @@ export default function CandidateLayout() {
             <div className="flex items-center gap-3">
               <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Active Candidate Session
+              </span>
+              <span className="hidden md:inline-block text-xs font-semibold text-slate-600">
+                End-to-End • Candidate Hiring Workspace
               </span>
             </div>
 

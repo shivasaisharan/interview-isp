@@ -106,17 +106,33 @@ def get_application_decision_history(
         .all()
     )
 
-    return [
-        {
+    user_ids = {h.changed_by_id for h in history if h.changed_by_id}
+    users_by_id = {}
+    if user_ids:
+        for u in db.query(User).filter(User.id.in_(user_ids)).all():
+            users_by_id[u.id] = u
+
+    results = []
+    for h in history:
+        actor = users_by_id.get(h.changed_by_id) if h.changed_by_id else None
+        if actor:
+            changed_by_name = actor.full_name
+        elif h.changed_by_id:
+            changed_by_name = "Deleted User"
+        else:
+            changed_by_name = "System"
+
+        results.append({
             "id": h.id,
             "previous_status": h.previous_status,
             "new_status": h.new_status,
-            "changed_by": h.changed_by.full_name if h.changed_by else "System",
+            "changed_by_id": h.changed_by_id,
+            "changed_by": changed_by_name,
+            "changed_by_email": actor.email if actor else None,
             "note": h.note,
             "timestamp": h.created_at
-        }
-        for h in history
-    ]
+        })
+    return results
 
 @router.get("", response_model=List[HiringDecisionOut])
 def list_organization_decisions(

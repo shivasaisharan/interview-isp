@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Building2, Users, Shield, CreditCard, CheckCircle2 } from 'lucide-react';
+import { Users } from 'lucide-react';
 import api from '../../services/api';
 
 export default function HrOrganization() {

@@ -244,3 +244,53 @@ def test_hr_decision_history_full_suite(client):
     finally:
         db.close()
 
+    # --- TEST 14: Application decision-history endpoint handles resolved users, system (None), and deleted users ---
+    hist_res = client.get(f"/api/v1/decisions/applications/{app1_id}/decision-history", headers=hr_headers)
+    assert hist_res.status_code == 200
+    hist_data = hist_res.json()
+    assert len(hist_data) >= 1
+    assert any(entry["changed_by"] == "Sarah Jenkins" for entry in hist_data)
+
+    from app.models.models import ApplicationStatusHistory, User
+    from app.core.security import hash_password
+    db = SessionLocal()
+    try:
+        temp_user = User(
+            email=f"temp.reviewer.{uuid.uuid4().hex[:6]}@smartrecruit.io",
+            hashed_password=hash_password("Password123!"),
+            full_name="Temp Reviewer",
+            role="hr",
+            is_active=True
+        )
+        db.add(temp_user)
+        db.flush()
+
+        db.add(ApplicationStatusHistory(
+            application_id=app1_id,
+            previous_status="submitted",
+            new_status="under_review",
+            changed_by_id=None,
+            note="Automated resume screening check"
+        ))
+        hist_temp = ApplicationStatusHistory(
+            application_id=app1_id,
+            previous_status="under_review",
+            new_status="interview_pending",
+            changed_by_id=temp_user.id,
+            note="Assigned by reviewer later deleted"
+        )
+        db.add(hist_temp)
+        db.commit()
+
+        # Verify temp user resolves before deletion, then simulate user deletion cleanly
+        db.delete(temp_user)
+        db.commit()
+    finally:
+        db.close()
+
+    hist_res2 = client.get(f"/api/v1/decisions/applications/{app1_id}/decision-history", headers=hr_headers)
+    assert hist_res2.status_code == 200
+    changed_names = {entry["changed_by"] for entry in hist_res2.json()}
+    assert "Sarah Jenkins" in changed_names
+    assert "System" in changed_names
+

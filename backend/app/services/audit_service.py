@@ -283,7 +283,7 @@ def get_organization_audit_trail_paginated(
     # Fetch candidate events for resolution
     all_events = query.all()
     org = db.query(Organization).filter(Organization.id == organization_id).first()
-    default_company_name = org.name if org else "Smart Recruit Enterprise"
+    default_company_name = org.name if org else "End-to-End Organization"
 
     # Pre-collect IDs for batched lookups
     user_ids = set()

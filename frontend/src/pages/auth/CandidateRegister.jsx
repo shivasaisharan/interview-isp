@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Sparkles, ArrowRight, Lock, Mail, User, Phone, AlertCircle } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function CandidateRegister() {
   const [formData, setFormData] = useState({
@@ -36,13 +36,13 @@ export default function CandidateRegister() {
           <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md">
             <Sparkles className="w-5 h-5" />
           </div>
-          <span className="text-2xl font-bold tracking-tight text-slate-900">
-            Smart<span className="text-brand-600">Recruit</span>
+          <span className="text-2xl font-bold tracking-tight text-slate-900 whitespace-nowrap">
+            End<span className="text-brand-600">-to-End</span>
           </span>
         </Link>
         <h2 className="text-2xl font-extrabold text-slate-900">Create Candidate Account</h2>
-        <p className="mt-2 text-xs text-slate-600">
-          Apply to tech openings, experience turn-by-turn AI interviews, and receive objective scorecards.
+        <p className="mt-1.5 text-xs text-slate-600">
+          Upload your resume for AI skill extraction, match with openings, and take voice or text AI mock interviews.
         </p>
       </div>
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Bell, Check, CheckCheck, ArrowRight } from 'lucide-react';
-import { useNotifications } from '../../context/NotificationContext';
+import { useNotifications } from '../../hooks/useNotifications';
 import { Link } from 'react-router-dom';
 
 export default function CandidateNotifications() {

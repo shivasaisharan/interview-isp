@@ -1,16 +1,32 @@
-# Smart Recruit — Commercial-Grade AI Recruitment SaaS Platform
+# End-to-End
 
-An enterprise-grade, multi-tenant AI recruitment platform that automates initial candidate screening and technical interviews while strictly maintaining exclusive hiring authority with human HR recruiters.
+> **Tagline:** *Intelligent Resume Analysis, Smart Candidate Matching and AI-Powered Mock Interviews.*
+
+An intelligent AI-powered platform (**End-to-End**) that simplifies the recruitment process through automated resume parsing, skill extraction, job description matching, candidate evaluation, interactive voice and text AI mock interviews, and structured HR hiring review.
 
 ---
 
-## 📌 Architecture & Division of Responsibility
+## 📌 Core Capabilities & Architecture
 
 ```
-[ Candidate Applies ] ➔ [ AI Resume Parsing ] ➔ [ AI Turn-by-Turn Interview ] ➔ [ AI Top-5 Board ] ➔ [ HR Final Hiring Decision ]
+[ Candidate Applies ] ➔ [ AI Resume Parsing & Skill Extraction ] ➔ [ Resume-to-JD Matching ] ➔ [ Voice / Text AI Mock Interview ] ➔ [ Candidate Scoring & Top-5 Ranking ] ➔ [ HR Review & Final Hiring Decision ]
 ```
 
-* **AI Responsibility:** Objective competency evaluation, turn-by-turn interactive interviews, and explainable Top-5 candidate recommendations.
+### Main Capabilities
+1. **AI-Based Resume Parsing:** Extracts structured text from multi-page candidate PDF resumes.
+2. **Automated Skill Extraction:** Identifies domain skills across a curated engineering and soft-skill taxonomy.
+3. **Resume and Job Description Matching:** Computes semantic TF-IDF cosine similarity and required skill coverage.
+4. **Candidate Eligibility Screening:** Evaluates role alignment with optional blind-screening aliases (`Candidate #401`).
+5. **AI-Generated Interview Questions:** Produces dynamic technical, problem-solving, architecture, behavioral, and project questions.
+6. **Interactive Voice-Based Mock Interviews:** Real-time speech capture using `Faster-Whisper` STT and audio playback via Web Speech TTS.
+7. **Text-Based AI Mock Interviews:** Seamless structured text entry and fallback during voice sessions.
+8. **AI Interview Performance Evaluation:** Five-dimensional scoring under Rubric `v2026.1` with strengths, skill gaps, and actionable guidance.
+9. **Candidate Scoring and Ranking:** Standardized fit scoring (`40% Resume + 40% Interview + 20% Skills`) and explainable Top-5 ranking.
+10. **HR Review and Hiring Decisions:** Exclusive recruiter control over Accept/Reject outcomes with mandatory notes and immutable audit trails.
+
+*Supporting Proctoring Integrity:* Webcam verification, microphone level testing, mandatory entire-screen sharing (`displaySurface='monitor'`), chunked session recording, and continuous YOLOv8/OpenCV face & camera-obstruction monitoring.
+
+* **AI Responsibility:** Objective resume matching, mock interview evaluation, and explainable candidate recommendations.
 * **HR Responsibility:** Exclusive legal and operational authority over candidate selection, job offers, and final rejection determinations with mandatory audit rationales.
 
 ---
@@ -117,9 +133,9 @@ The database seeds automatically upon server boot with realistic production reco
 * **Project & Experience Relevance:** 10%
 
 ### Top-5 Candidate Ranking Formula
-$$\text{Composite Score} = (0.30 \times \text{Resume Match}) + (0.50 \times \text{Interview Score}) + (0.20 \times \text{Required Skills Coverage})$$
+$$\text{Composite Score} = (0.40 \times \text{Resume Match}) + (0.40 \times \text{Interview Score}) + (0.20 \times \text{Required Skills Coverage})$$
 
-* If fewer than 5 eligible candidates exist for an opening, Smart Recruit displays the available pool without fabricating records.
+* If fewer than 5 eligible candidates exist for an opening, End-to-End displays the available pool without fabricating records.
 
 ---
 

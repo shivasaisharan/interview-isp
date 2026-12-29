@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Shield, Download, Trash2, CheckCircle2, Lock } from 'lucide-react';
+import { Shield, Download, Lock } from 'lucide-react';
 import api from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function CandidateSettings() {
   const { user } = useAuth();
@@ -76,7 +76,7 @@ export default function CandidateSettings() {
           {downloadUrl && (
             <a
               href={downloadUrl}
-              download="smart_recruit_candidate_data.json"
+              download="end_to_end_candidate_data.json"
               className="text-xs font-bold text-brand-600 underline flex items-center gap-1"
             >
               Download Ready File (JSON)

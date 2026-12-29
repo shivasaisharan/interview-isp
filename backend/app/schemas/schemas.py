@@ -1,6 +1,6 @@
 from typing import List, Optional, Any, Dict
 from datetime import datetime
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator, model_validator
 
 # --- Auth & User Schemas ---
 class UserBase(BaseModel):
@@ -15,6 +15,11 @@ class UserCreateCandidate(BaseModel):
     full_name: str
     phone: Optional[str] = None
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
 class UserCreateHR(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=6)
@@ -22,9 +27,19 @@ class UserCreateHR(BaseModel):
     organization_name: str
     phone: Optional[str] = None
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
+
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: Any) -> Any:
+        return v.strip().lower() if isinstance(v, str) else v
 
 class Token(BaseModel):
     access_token: str
@@ -318,9 +333,58 @@ class InterviewProctoringEventOut(BaseModel):
     is_security_violation: bool
     description: str
     timestamp_offset_seconds: float
+    confidence_score: Optional[float] = 1.0
+    model_name: Optional[str] = "system"
+    evidence_image_path: Optional[str] = None
+    review_status: Optional[str] = "unreviewed"
+    hr_notes: Optional[str] = ""
+    reviewed_at: Optional[datetime] = None
+    reviewer_id: Optional[str] = None
+    reviewer_name: Optional[str] = None
     metadata_json: Dict[str, Any] = {}
     occurred_at: datetime
     model_config = ConfigDict(from_attributes=True)
+
+class AIVideoAnalysisOut(BaseModel):
+    id: str
+    session_id: str
+    recording_id: Optional[str] = None
+    status: str
+    total_frames_sampled: int
+    video_duration_seconds: float
+    processed_duration_seconds: float
+    coverage_percentage: float
+    events_detected_count: int
+    high_priority_count: int
+    technical_events_count: int
+    overall_integrity_status: str
+    model_version: str
+    error_message: Optional[str] = None
+    analysis_summary_json: Dict[str, Any] = {}
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    model_config = ConfigDict(from_attributes=True)
+
+class CameraVerificationResponse(BaseModel):
+    valid: bool
+    has_face: bool
+    is_black: bool
+    is_frozen: bool
+    brightness: float
+    confidence: float
+    error: Optional[str] = None
+    face_count: Optional[int] = 1
+    is_obstructed: Optional[bool] = False
+    obstruction_type: Optional[str] = None
+    classification: Optional[str] = "normal"
+    std_dev: Optional[float] = 0.0
+    alert_message: Optional[str] = None
+    event_type: Optional[str] = None
+    severity: Optional[str] = "info"
+
+class InterviewProctoringEventReviewSubmit(BaseModel):
+    review_status: str  # genuine_violation, false_positive, normal_behavior, technical_issue, investigating
+    hr_notes: Optional[str] = ""
 
 class InterviewRecordingOut(BaseModel):
     id: str
@@ -358,6 +422,7 @@ class InterviewProctoringReviewOut(BaseModel):
     recordings: List[InterviewRecordingOut] = []
     events: List[InterviewProctoringEventOut] = []
     violations: List[InterviewViolationOut] = []
+    ai_video_analysis: Optional[AIVideoAnalysisOut] = None
     summary: Dict[str, Any] = {}
 
 class InterviewProctoringVerdictSubmit(BaseModel):

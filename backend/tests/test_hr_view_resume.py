@@ -30,6 +30,27 @@ def test_hr_view_resume_complete_suite(client):
     shiva_app = db_session.query(Application).filter(Application.candidate_id == shiva_reddy.id).first()
     assert shiva_app is not None, "Shiva Sai Sharan Reddy must have an application"
 
+    if shiva_app and not shiva_app.resume_file_id:
+        resume = db_session.query(ResumeFile).filter(ResumeFile.candidate_id == shiva_reddy.id).first()
+        if not resume:
+            from app.services.resume_service import generate_professional_pdf_resume
+            pdf_bytes = generate_professional_pdf_resume("Shiva Sai Sharan Reddy", ["Distributed Systems", "PostgreSQL", "Raft"])
+            shiva_pdf_path = settings.UPLOAD_DIR / "demo_shiva_reddy.pdf"
+            shiva_pdf_path.write_bytes(pdf_bytes)
+            resume = ResumeFile(
+                candidate_id=shiva_reddy.id,
+                file_name="Shiva_Reddy_Resume.pdf",
+                file_path=str(shiva_pdf_path),
+                file_size=len(pdf_bytes),
+                mime_type="application/pdf",
+                parsed_text="Shiva Sai Sharan Reddy. Distributed Systems Engineer.",
+                anonymized_alias="Candidate #404"
+            )
+            db_session.add(resume)
+            db_session.flush()
+        shiva_app.resume_file_id = resume.id
+        db_session.commit()
+
     # -------------------------------------------------------------------------
     # TEST 1 & 3: HR can open Alex Chen's resume & verify application reference
     # -------------------------------------------------------------------------

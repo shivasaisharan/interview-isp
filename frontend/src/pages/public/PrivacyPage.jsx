@@ -13,7 +13,7 @@ export default function PrivacyPage() {
           
           <h2 className="text-lg font-bold text-slate-900 pt-4">1. Information We Collect</h2>
           <p>
-            Smart Recruit processes candidate account information, uploaded resumes, parsed technical competencies, and turn-by-turn interview transcripts.
+            End-to-End processes candidate account information, uploaded resumes, extracted technical competencies, and voice or text mock interview transcripts, alongside supporting webcam, microphone, and screen-sharing verification records during live assessments.
             For recruiters, we process organization membership records, role authorizations, and audit actions.
           </p>
 

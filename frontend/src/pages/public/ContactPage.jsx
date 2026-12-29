@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { Mail, MessageSquare, Building2, Send, CheckCircle2 } from 'lucide-react';
+import { Send, CheckCircle2 } from 'lucide-react';
 
 export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false);
@@ -23,10 +23,10 @@ export default function ContactPage() {
       <Navbar />
       <div className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 text-center">
-          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Contact & Inquiries</span>
-          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">Connect with Smart Recruit</h1>
+          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Contact &amp; Inquiries</span>
+          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">Connect with End-to-End</h1>
           <p className="mt-3 text-slate-600 text-sm max-w-2xl mx-auto">
-            Schedule an enterprise architecture walkthrough or discuss deployment integrations.
+            Schedule an End-to-End platform walkthrough or discuss deployment integrations.
           </p>
         </div>
       </div>

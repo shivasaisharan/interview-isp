@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FileText, Bot, ArrowRight, CheckCircle2, Clock, XCircle, ChevronRight } from 'lucide-react';
+import { FileText, Bot, CheckCircle2, XCircle } from 'lucide-react';
 import api from '../../services/api';
 
 export default function CandidateApplications() {
@@ -47,8 +47,8 @@ export default function CandidateApplications() {
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Application History & Progress</h1>
-        <p className="text-xs text-slate-500 mt-1">Revisit previous applications, track stage timelines, and access assessment scorecards.</p>
+        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Applications & Screening Progress</h1>
+        <p className="text-xs text-slate-500 mt-1">Track resume matching, AI mock interview evaluations, stage timelines, and HR decisions.</p>
       </div>
 
       {applications.length === 0 ? (

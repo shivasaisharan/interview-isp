@@ -1,7 +1,7 @@
 import React from 'react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { Building2, Users2, Rocket, GraduationCap, CheckCircle2 } from 'lucide-react';
+import { Building2, Users2, Rocket, GraduationCap } from 'lucide-react';
 
 export default function SolutionsPage() {
   const solutions = [
@@ -32,10 +32,10 @@ export default function SolutionsPage() {
       <Navbar />
       <div className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 text-center">
-          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Use Cases</span>
-          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">Tailored Hiring Solutions</h1>
+          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">End-to-End Solutions</span>
+          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">Tailored Hiring Solutions with End-to-End</h1>
           <p className="mt-3 text-slate-600 text-sm max-w-2xl mx-auto">
-            From university placement prep to global enterprise recruitment pipelines.
+            Intelligent Resume Analysis, Smart Candidate Matching and AI-Powered Mock Interviews tailored from university placement prep to multi-tenant HR hiring pipelines.
           </p>
         </div>
       </div>

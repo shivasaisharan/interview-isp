@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import {
   Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer
 } from 'recharts';
-import { Award, ArrowLeft, ShieldAlert, ShieldCheck, CheckCircle2, AlertTriangle, Lock, Clock, AlertOctagon } from 'lucide-react';
+import { ArrowLeft, ShieldAlert, ShieldCheck, CheckCircle2, AlertTriangle, Lock, Clock, AlertOctagon } from 'lucide-react';
 import api from '../../services/api';
 
 export default function HrCandidateReport() {
@@ -59,10 +59,10 @@ export default function HrCandidateReport() {
       <div className="p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-indigo-950 via-slate-900 to-slate-950 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
         <div>
           <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-2 inline-block">
-            Confidential Recruiter Scorecard
+            AI Mock Interview & Candidate Evaluation Report
           </span>
           <h1 className="text-2xl font-extrabold text-white tracking-tight">{report.candidate_name}</h1>
-          <p className="text-xs text-slate-400 mt-1">{report.anonymized_alias} • Evaluated for {report.job_title}</p>
+          <p className="text-xs text-slate-400 mt-1">{report.anonymized_alias} • Evaluated for {report.job_title} • End-to-End HR Review</p>
         </div>
         <div className="text-right">
           <span className="text-4xl font-extrabold text-indigo-400">{report.overall_score}%</span>

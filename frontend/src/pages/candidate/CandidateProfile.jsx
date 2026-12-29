@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { User, Mail, MapPin, Briefcase, GraduationCap, Link2, Save, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Save, Sparkles, CheckCircle2 } from 'lucide-react';
 import api from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function CandidateProfile() {
-  const { user } = useAuth();
+  useAuth();
   const [profile, setProfile] = useState({
     headline: '',
     summary: '',

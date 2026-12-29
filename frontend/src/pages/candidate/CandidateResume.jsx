@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { UploadCloud, FileText, CheckCircle2, Sparkles, AlertCircle, ArrowRight, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { UploadCloud, FileText, CheckCircle2, Sparkles, AlertCircle, Trash2 } from 'lucide-react';
 import api from '../../services/api';
 
 export default function CandidateResume() {
@@ -13,7 +13,7 @@ export default function CandidateResume() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  const fetchResumes = async () => {
+  const fetchResumes = useCallback(async () => {
     try {
       const [resumesRes, jobsRes] = await Promise.all([
         api.get('/candidate/resumes'),
@@ -22,7 +22,7 @@ export default function CandidateResume() {
       setResumes(resumesRes.data);
       setJobs(jobsRes.data);
       if (jobsRes.data.length > 0) {
-        setSelectedJobId(jobsRes.data[0].id);
+        setSelectedJobId(prev => prev || jobsRes.data[0].id);
       }
     } catch (err) {
       if (err.response?.status === 403) {
@@ -31,11 +31,14 @@ export default function CandidateResume() {
         console.error(err);
       }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchResumes();
-  }, []);
+    const timer = setTimeout(() => {
+      void fetchResumes();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchResumes]);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -101,8 +104,8 @@ export default function CandidateResume() {
   return (
     <div className="max-w-4xl space-y-8">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Resume Management & AI Alignment</h1>
-        <p className="text-xs text-slate-500 mt-1">Upload PDF resumes, view extracted skills, and test alignment against job requirements.</p>
+        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">AI Resume Parsing & Job Matching</h1>
+        <p className="text-xs text-slate-500 mt-1">Upload PDF resumes for automated skill extraction, eligibility screening, and job description matching.</p>
       </div>
 
       {error && (
@@ -122,9 +125,9 @@ export default function CandidateResume() {
       {/* Upload Box */}
       <div className="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center hover:border-brand-500 transition-colors">
         <UploadCloud className="w-12 h-12 text-slate-400 mx-auto mb-3" />
-        <h3 className="text-sm font-bold text-slate-900 mb-1">Upload New PDF Resume</h3>
+        <h3 className="text-sm font-bold text-slate-900 mb-1">Upload PDF Resume for AI Parsing</h3>
         <p className="text-xs text-slate-500 mb-4 max-w-sm mx-auto">
-          Our NLP parsing engine extracts technical skills and indexes your credentials for instant matching.
+          Our NLP parsing engine extracts technical skills and matches your credentials against target job descriptions.
         </p>
         <label className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 text-white font-bold text-xs hover:bg-brand-700 cursor-pointer shadow-sm transition-all">
           <FileText className="w-4 h-4" />

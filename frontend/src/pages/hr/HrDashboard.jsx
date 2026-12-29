@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Briefcase, Users, Bot, CheckSquare, TrendingUp, PlusCircle, ArrowRight, Award, ShieldAlert
+  Briefcase, Users, Bot, CheckSquare, PlusCircle, Award, ShieldAlert
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import api from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function HrDashboard() {
   const { user } = useAuth();
@@ -55,10 +55,10 @@ export default function HrDashboard() {
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            Recruitment Command Center
+            HR Recruitment & AI Evaluation Overview
           </h1>
           <p className="mt-1 text-sm text-slate-400 max-w-xl">
-            Monitor applicant conversion rates, inspect AI turn-by-turn evaluations, and review Top-5 candidate recommendations.
+            Review AI-parsed resumes, skill matches, voice & text mock interview scores, and Top-5 candidate rankings with exclusive human hiring control.
           </p>
         </div>
         <div className="flex gap-3">

@@ -51,7 +51,15 @@ def test_audit_trail_resolves_uuids_to_human_readable_info(client):
 
     # 2. Candidate registers and applies
     candidate_user, cand_headers = create_candidate(client, "Shiva Sai Sharan Reddy")
-    apply_res = client.post("/api/v1/applications", json={"job_id": job_id}, headers=cand_headers)
+    from app.services.resume_service import generate_professional_pdf_resume
+    pdf_bytes = generate_professional_pdf_resume("Shiva Sai Sharan Reddy", ["Distributed Systems", "PostgreSQL", "Raft"])
+    upload_res = client.post(
+        "/api/v1/candidate/resumes/upload",
+        files={"file": ("shiva_resume.pdf", pdf_bytes, "application/pdf")},
+        headers=cand_headers
+    )
+    shiva_resume_id = upload_res.json()["id"] if upload_res.status_code == 201 else None
+    apply_res = client.post("/api/v1/applications", json={"job_id": job_id, "resume_file_id": shiva_resume_id}, headers=cand_headers)
     assert apply_res.status_code == 201
     app_id = apply_res.json()["id"]
 

@@ -46,7 +46,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="Commercial-grade AI Recruitment & Interview SaaS Platform",
+    description="End-to-End — Intelligent Resume Analysis, Smart Candidate Matching and AI-Powered Mock Interviews.",
     lifespan=lifespan
 )
 
@@ -89,16 +89,21 @@ def root():
     return {
         "status": "online",
         "product": settings.PROJECT_NAME,
+        "brand": "End-to-End",
+        "project_title": "End-to-End",
+        "tagline": "Intelligent Resume Analysis, Smart Candidate Matching and AI-Powered Mock Interviews.",
         "version": settings.VERSION,
         "api_v1": f"{settings.API_V1_PREFIX}/docs",
         "modules": [
-            "Candidate Portal & Profiles",
-            "HR Recruiter Portal & Job Catalogs",
-            "Resume Parsing & Blind Screening",
-            "Turn-by-turn AI Interview Engine",
-            "Explainable Top-5 Candidate Ranking",
-            "Human-Controlled Hiring Decisions",
-            "Candidate Activity History",
-            "Persistent Multi-Tenant Database"
+            "AI-Based Resume Parsing",
+            "Automated Skill Extraction",
+            "Resume and Job Description Matching",
+            "Candidate Eligibility Screening",
+            "AI-Generated Interview Questions",
+            "Interactive Voice & Text AI Mock Interviews",
+            "AI Interview Performance Evaluation",
+            "Candidate Scoring and Top-5 Ranking",
+            "HR Review and Final Hiring Decisions",
+            "Supporting Exam Proctoring & Recording Integrity"
         ]
     }

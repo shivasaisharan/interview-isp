@@ -13,12 +13,12 @@ export default function TermsPage() {
           
           <h2 className="text-lg font-bold text-slate-900 pt-4">1. Acceptance of Terms</h2>
           <p>
-            By accessing or using the Smart Recruit SaaS platform, organizations and applicants agree to be bound by these Terms of Service.
+            By accessing or using End-to-End, organizations and applicants agree to be bound by these Terms of Service.
           </p>
 
           <h2 className="text-lg font-bold text-slate-900 pt-4">2. Role of Artificial Intelligence</h2>
           <p>
-            Smart Recruit's AI engine serves solely as an assessment, question generation, and ranking recommendation tool.
+            End-to-End's AI engine serves solely for resume parsing, skill extraction, job matching, mock interview question generation, and candidate ranking recommendations.
             The AI does not hold legal hiring authority. All official employment offers, selections, or rejections must be confirmed by human recruiters.
           </p>
 

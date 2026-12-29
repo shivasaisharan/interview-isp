@@ -1,18 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  BarChart3,
   ShieldCheck,
   Activity,
-  Users,
-  CheckCircle2,
   Award,
   Briefcase,
   Bot,
   FileText,
   AlertTriangle,
   Search,
-  Calendar,
-  Filter,
   Download,
   RefreshCw,
   Building2,
@@ -26,8 +21,7 @@ import {
   Check,
   ArrowRight,
   X,
-  XCircle,
-  Tag
+  XCircle
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -44,9 +38,28 @@ const AUDIT_CATEGORIES = [
   { id: 'job', label: 'Job Management', countKey: 'job_management_events' },
 ];
 
+function formatRelativeTime(isoString, referenceMs) {
+  if (!isoString) return '';
+  try {
+    const diffMs = referenceMs - new Date(isoString).getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours}h ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 30) return `${diffDays}d ago`;
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export default function HrAnalytics() {
   const [metrics, setMetrics] = useState(null);
   const [loadingMetrics, setLoadingMetrics] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Audit Trail State
   const [auditLogs, setAuditLogs] = useState([]);
@@ -87,7 +100,7 @@ export default function HrAnalytics() {
   const [copiedId, setCopiedId] = useState(null);
 
   // Fetch Pipeline & Overview Metrics
-  const fetchOverviewMetrics = async () => {
+  const fetchOverviewMetrics = useCallback(async () => {
     try {
       const res = await api.get('/analytics/metrics');
       setMetrics(res.data);
@@ -96,17 +109,17 @@ export default function HrAnalytics() {
     } finally {
       setLoadingMetrics(false);
     }
-  };
+  }, []);
 
   // Fetch Reviewers for filter
-  const fetchReviewers = async () => {
+  const fetchReviewers = useCallback(async () => {
     try {
       const res = await api.get('/hr/reviewers');
       setReviewers(res.data || []);
     } catch (err) {
       console.error('Failed to fetch HR reviewers:', err);
     }
-  };
+  }, []);
 
   // Fetch Audit Summary Counts
   const fetchAuditSummary = useCallback(async () => {
@@ -167,6 +180,7 @@ export default function HrAnalytics() {
         setAuditLogs(res.data.items || []);
         setTotalCount(res.data.total || 0);
         setTotalPages(res.data.total_pages || 1);
+        setNowMs(Date.now());
       }
     } catch (err) {
       console.error('Failed to fetch audit trail:', err);
@@ -177,16 +191,25 @@ export default function HrAnalytics() {
   }, [activeCategory, debouncedSearch, selectedReviewer, selectedEventType, startDate, endDate, sortOrder, page]);
 
   useEffect(() => {
-    fetchOverviewMetrics();
-    fetchReviewers();
-  }, []);
+    const timer = setTimeout(() => {
+      void fetchOverviewMetrics();
+      void fetchReviewers();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchOverviewMetrics, fetchReviewers]);
 
   useEffect(() => {
-    fetchAuditSummary();
+    const timer = setTimeout(() => {
+      void fetchAuditSummary();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchAuditSummary]);
 
   useEffect(() => {
-    fetchAuditTrail();
+    const timer = setTimeout(() => {
+      void fetchAuditTrail();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchAuditTrail]);
 
   const handleRefresh = async () => {
@@ -320,23 +343,7 @@ export default function HrAnalytics() {
     }
   };
 
-  const getRelativeTime = (isoString) => {
-    if (!isoString) return '';
-    try {
-      const diffMs = Date.now() - new Date(isoString).getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-      if (diffMins < 1) return 'Just now';
-      if (diffMins < 60) return `${diffMins}m ago`;
-      const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `${diffHours}h ago`;
-      const diffDays = Math.floor(diffHours / 24);
-      if (diffDays === 1) return 'Yesterday';
-      if (diffDays < 30) return `${diffDays}d ago`;
-      return '';
-    } catch {
-      return '';
-    }
-  };
+  const getRelativeTime = (isoString) => formatRelativeTime(isoString, nowMs);
 
   const hasActiveFilters =
     activeCategory !== 'all' ||
@@ -352,10 +359,10 @@ export default function HrAnalytics() {
       {/* Page Header */}
       <div>
         <h1 className="text-2xl font-black text-white tracking-tight">
-          Recruitment Analytics & Compliance
+          Hiring Analytics & AI Screening Audit
         </h1>
         <p className="text-xs text-slate-400 mt-1">
-          Pipeline throughput, candidate alignment metrics, and immutable enterprise AI ethics audit trail.
+          Resume-to-job match throughput, mock interview scoring distributions, and immutable HR hiring decision audit trail.
         </p>
       </div>
 
@@ -778,7 +785,7 @@ export default function HrAnalytics() {
                           </div>
                           <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-400">
                             <Building2 className="w-3 h-3 text-slate-500 shrink-0" />
-                            <span className="truncate">{log.company_name || 'Smart Recruit Enterprise'}</span>
+                            <span className="truncate">{log.company_name || 'End-to-End Organization'}</span>
                             {log.job_reference && (
                               <span className="text-[10px] font-mono text-slate-500">
                                 ({log.job_reference})

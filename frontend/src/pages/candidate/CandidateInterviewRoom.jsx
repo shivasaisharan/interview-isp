@@ -2,9 +2,9 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Mic, MicOff, Volume2, Bot, Clock, ArrowRight, Loader2,
-  Shield, ShieldAlert, ShieldCheck, AlertTriangle, Maximize2, Minimize2,
-  XCircle, Lock, Info, ExternalLink, Camera, CameraOff, Monitor, MonitorOff,
-  Video, VideoOff, CheckSquare, Square, RefreshCw, Radio
+  Shield, ShieldAlert, ShieldCheck, AlertTriangle, Maximize2,
+  XCircle, Lock, Camera, CameraOff, Monitor, MonitorOff,
+  RefreshCw, CheckCircle2
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -13,7 +13,7 @@ export default function CandidateInterviewRoom() {
   const navigate = useNavigate();
 
   // Session & Question State
-  const [session, setSession] = useState(null);
+  const [, setSession] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(null);
   const [answerText, setAnswerText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +42,16 @@ export default function CandidateInterviewRoom() {
   const [screenError, setScreenError] = useState('');
   const [audioLevel, setAudioLevel] = useState(0);
 
+  // Available Devices & Active Device Info
+  const [videoDevices, setVideoDevices] = useState([]);
+  const [audioDevices, setAudioDevices] = useState([]);
+  const [selectedVideoDeviceId, setSelectedVideoDeviceId] = useState('');
+  const [selectedAudioDeviceId, setSelectedAudioDeviceId] = useState('');
+  const [cameraActiveDeviceName, setCameraActiveDeviceName] = useState('');
+  const [cameraResolution, setCameraResolution] = useState('');
+  const [isWebcamActive, setIsWebcamActive] = useState(false);
+  const [isScreenActive, setIsScreenActive] = useState(false);
+
   // Media Stream Refs
   const webcamStreamRef = useRef(null);
   const screenStreamRef = useRef(null);
@@ -67,17 +77,82 @@ export default function CandidateInterviewRoom() {
   const [screenDisconnected, setScreenDisconnected] = useState(false);
   const [reconnectingScreen, setReconnectingScreen] = useState(false);
 
+  // Camera Disconnection Alert Modal
+  const [cameraDisconnected, setCameraDisconnected] = useState(false);
+  const [reconnectingCamera, setReconnectingCamera] = useState(false);
+  const [faceDetected, setFaceDetected] = useState(false);
+
+  // =========================================================================
+  // HARDWARE DEVICE ENUMERATION & MONITORING
+  // =========================================================================
+  const updateAvailableDevices = useCallback(async () => {
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const vDevices = devices.filter(d => d.kind === 'videoinput');
+      const aDevices = devices.filter(d => d.kind === 'audioinput');
+
+      console.log(`[End-to-End MediaDiagnostics] Enumerated devices: ${vDevices.length} camera(s), ${aDevices.length} microphone(s)`);
+      vDevices.forEach((d, i) => console.log(`[End-to-End MediaDiagnostics] Camera #${i}: "${d.label}" (id: ${d.deviceId.slice(0, 8)}...)`));
+      aDevices.forEach((d, i) => console.log(`[End-to-End MediaDiagnostics] Mic #${i}: "${d.label}" (id: ${d.deviceId.slice(0, 8)}...)`));
+
+      setVideoDevices(vDevices);
+      setAudioDevices(aDevices);
+
+      if (vDevices.length > 0) {
+        setSelectedVideoDeviceId(prev => {
+          if (prev && vDevices.some(d => d.deviceId === prev)) return prev;
+          const usbCam = vDevices.find(d => /usb|uvc|external|webcam/i.test(d.label));
+          return usbCam ? usbCam.deviceId : vDevices[0].deviceId;
+        });
+      }
+
+      if (aDevices.length > 0) {
+        setSelectedAudioDeviceId(prev => {
+          if (prev && aDevices.some(d => d.deviceId === prev)) return prev;
+          const usbMic = aDevices.find(d => /usb|headset|external/i.test(d.label));
+          return usbMic ? usbMic.deviceId : aDevices[0].deviceId;
+        });
+      }
+    } catch (err) {
+      console.warn("[End-to-End MediaDiagnostics] Device enumeration failed:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void updateAvailableDevices();
+    }, 0);
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      const handleDeviceChange = () => {
+        console.log("[End-to-End MediaDiagnostics] Hardware device change event fired.");
+        void updateAvailableDevices();
+      };
+      navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange);
+      return () => {
+        clearTimeout(timer);
+        navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange);
+      };
+    }
+    return () => clearTimeout(timer);
+  }, [updateAvailableDevices]);
+
   // =========================================================================
   // SECURE FULL-SCREEN INTERVIEW & THREE-STRIKE STATE
   // =========================================================================
   const [hasStartedSecureMode, setHasStartedSecureMode] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [, setIsFullscreen] = useState(false);
   const [violationCount, setViolationCount] = useState(0);
-  const [maxViolations] = useState(3);
   const [isTerminated, setIsTerminated] = useState(false);
   const [terminationReason, setTerminationReason] = useState('');
   const [activeWarning, setActiveWarning] = useState(null); // { level, title, message }
   const [fullscreenError, setFullscreenError] = useState('');
+
+  // Continuous AI Proctoring & Face Presence Detection State
+  const [proctoringAlert, setProctoringAlert] = useState(null); // { visible, title, message, severity, count }
+  const [isProctoringPaused, setIsProctoringPaused] = useState(false);
+  const [proctoringPauseReason, setProctoringPauseReason] = useState('');
+  const [checkingProctoringCamera, setCheckingProctoringCamera] = useState(false);
 
   // Audio & Speech Refs for Answers
   const mediaRecorderRef = useRef(null);
@@ -92,10 +167,27 @@ export default function CandidateInterviewRoom() {
   const isTerminatedRef = useRef(false);
   const hasStartedSecureModeRef = useRef(false);
   const currentIncidentIdRef = useRef(null);
+  const isProctoringPausedRef = useRef(false);
+  const screenDisconnectedRef = useRef(false);
+  const cameraDisconnectedRef = useRef(false);
+  const verifiedDisplaySurfaceRef = useRef(null);
 
-  isTerminatedRef.current = isTerminated;
-  hasStartedSecureModeRef.current = hasStartedSecureMode;
-  violationCountRef.current = violationCount;
+  // Continuous Proctoring Logic Refs
+  const consecutiveFailuresRef = useRef(0);
+  const consecutiveNormalRef = useRef(0);
+  const activeIncidentRef = useRef(null); // { incidentId, eventType, classification, startTime, warningCount, isPaused }
+  const isAnalyzingFrameRef = useRef(false);
+  const offscreenCanvasRef = useRef(null);
+
+  // Keep live monitoring refs synchronized outside render phase
+  useEffect(() => {
+    isTerminatedRef.current = isTerminated;
+    hasStartedSecureModeRef.current = hasStartedSecureMode;
+    violationCountRef.current = violationCount;
+    isProctoringPausedRef.current = isProctoringPaused;
+    screenDisconnectedRef.current = screenDisconnected;
+    cameraDisconnectedRef.current = cameraDisconnected;
+  }, [isTerminated, hasStartedSecureMode, violationCount, isProctoringPaused, screenDisconnected, cameraDisconnected]);
 
   // Helper to log proctoring events to backend
   const logProctoringEvent = useCallback(async (eventType, severity, description, isViolation = false, metadata = {}) => {
@@ -116,348 +208,19 @@ export default function CandidateInterviewRoom() {
     }
   }, [sessionId]);
 
-  // Load session & live security status
-  const fetchSession = async () => {
-    try {
-      const res = await api.get(`/interviews/${sessionId}`);
-      setSession(res.data);
-
-      if (res.data.status === 'completed') {
-        const repRes = await api.get('/reports/candidate/all');
-        const match = repRes.data.find(r => r.session_id === sessionId);
-        if (match) {
-          navigate(`/candidate/results/${match.id}`);
-          return;
-        }
+  const stopRecording = useCallback(() => {
+    setIsListening(false);
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {
+        // ignore stop errors when recognizer is already idle
       }
-
-      if (res.data.status === 'terminated_flagged') {
-        setIsTerminated(true);
-        setViolationCount(3);
-        setTerminationReason(res.data.termination_reason || 'Interview terminated and flagged for HR review.');
-        return;
-      }
-
-      try {
-        const secRes = await api.get(`/interviews/${sessionId}/security-status`);
-        setViolationCount(secRes.data.violation_count);
-        violationCountRef.current = secRes.data.violation_count;
-        if (secRes.data.is_terminated) {
-          setIsTerminated(true);
-          isTerminatedRef.current = true;
-          setTerminationReason(secRes.data.termination_reason);
-        }
-      } catch (e) {
-        console.warn("Could not retrieve initial security status:", e);
-      }
-
-      setCurrentQuestion(res.data.current_question);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchSession();
-
-    const timer = setInterval(() => {
-      setTimeLeft(prev => Math.max(0, prev - 1));
-    }, 1000);
-
-    return () => {
-      clearInterval(timer);
-      if (window.speechSynthesis) window.speechSynthesis.cancel();
-      // Cleanup streams on unmount
-      if (webcamStreamRef.current) webcamStreamRef.current.getTracks().forEach(t => t.stop());
-      if (screenStreamRef.current) screenStreamRef.current.getTracks().forEach(t => t.stop());
-      if (micStreamRef.current) micStreamRef.current.getTracks().forEach(t => t.stop());
-      if (audioContextRef.current) {
-        try { audioContextRef.current.close(); } catch (e) {}
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      try { mediaRecorderRef.current.stop(); } catch {
+        // ignore stop errors when recorder is inactive
       }
-      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-    };
-  }, [sessionId]);
-
-  // Attach webcam preview when stream ready
-  useEffect(() => {
-    if (previewWebcamVideoRef.current && webcamStreamRef.current) {
-      previewWebcamVideoRef.current.srcObject = webcamStreamRef.current;
     }
-  }, [cameraVerified]);
-
-  // Attach active room PiP webcam when started
-  useEffect(() => {
-    if (hasStartedSecureMode && activeWebcamVideoRef.current && webcamStreamRef.current) {
-      activeWebcamVideoRef.current.srcObject = webcamStreamRef.current;
-    }
-  }, [hasStartedSecureMode]);
-
-  // Attach screen preview when ready
-  useEffect(() => {
-    if (previewScreenVideoRef.current && screenStreamRef.current) {
-      previewScreenVideoRef.current.srcObject = screenStreamRef.current;
-    }
-  }, [screenVerified]);
-
-  // =========================================================================
-  // 1. WEBCAM PERMISSION & POSITIONING VERIFICATION
-  // =========================================================================
-  const handleVerifyWebcam = async () => {
-    setCheckingCamera(true);
-    setCameraError('');
-    try {
-      if (webcamStreamRef.current) {
-        webcamStreamRef.current.getTracks().forEach(t => t.stop());
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }
-      });
-      webcamStreamRef.current = stream;
-
-      // Listen for camera disconnect
-      stream.getVideoTracks()[0].addEventListener('ended', () => {
-        setCameraVerified(false);
-        setCameraError('Camera stream disconnected. Please reconnect camera.');
-        logProctoringEvent('webcam_disconnected', 'high', 'Candidate webcam stream was disconnected or unmounted.', true);
-      });
-
-      setCameraVerified(true);
-      if (previewWebcamVideoRef.current) {
-        previewWebcamVideoRef.current.srcObject = stream;
-      }
-    } catch (err) {
-      console.error("Camera verification error:", err);
-      setCameraError('Webcam access was denied or device not found. Please allow camera permissions in your browser.');
-      setCameraVerified(false);
-    } finally {
-      setCheckingCamera(false);
-    }
-  };
-
-  // =========================================================================
-  // 2. MICROPHONE PERMISSION & AUDIO LEVEL METER
-  // =========================================================================
-  const handleVerifyMicrophone = async () => {
-    setCheckingMic(true);
-    setMicError('');
-    try {
-      if (micStreamRef.current) {
-        micStreamRef.current.getTracks().forEach(t => t.stop());
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      micStreamRef.current = stream;
-
-      // Create audio visualizer analyser
-      try {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        const audioCtx = new AudioContext();
-        audioContextRef.current = audioCtx;
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 64;
-        analyserRef.current = analyser;
-        const source = audioCtx.createMediaStreamSource(stream);
-        source.connect(analyser);
-
-        const dataArray = new Uint8Array(analyser.frequencyBinCount);
-        const updateLevel = () => {
-          analyser.getByteFrequencyData(dataArray);
-          let sum = 0;
-          for (let i = 0; i < dataArray.length; i++) {
-            sum += dataArray[i];
-          }
-          const avg = sum / dataArray.length;
-          setAudioLevel(Math.min(100, Math.round((avg / 128) * 100)));
-          animFrameRef.current = requestAnimationFrame(updateLevel);
-        };
-        updateLevel();
-      } catch (audioErr) {
-        console.warn("Audio meter init notice:", audioErr);
-      }
-
-      setMicVerified(true);
-    } catch (err) {
-      console.error("Mic verification error:", err);
-      setMicError('Microphone permission was denied. Please allow microphone access in your browser.');
-      setMicVerified(false);
-    } finally {
-      setCheckingMic(false);
-    }
-  };
-
-  // =========================================================================
-  // 3. SCREEN SHARING PERMISSION & INTERRUPTION LISTENER
-  // =========================================================================
-  const handleVerifyScreenShare = async () => {
-    setCheckingScreen(true);
-    setScreenError('');
-    try {
-      if (screenStreamRef.current) {
-        screenStreamRef.current.getTracks().forEach(t => t.stop());
-      }
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: 'monitor' },
-        audio: false
-      });
-      screenStreamRef.current = stream;
-
-      const track = stream.getVideoTracks()[0];
-      // Listen for when candidate stops sharing via the browser floating bar
-      track.addEventListener('ended', handleScreenShareStopped);
-
-      setScreenVerified(true);
-      if (previewScreenVideoRef.current) {
-        previewScreenVideoRef.current.srcObject = stream;
-      }
-    } catch (err) {
-      console.error("Screen share error:", err);
-      setScreenError('Screen sharing was cancelled or denied. Full display sharing is required for proctoring compliance.');
-      setScreenVerified(false);
-    } finally {
-      setCheckingScreen(false);
-    }
-  };
-
-  // Handler for when candidate stops sharing their screen
-  const handleScreenShareStopped = () => {
-    setScreenVerified(false);
-    setScreenDisconnected(true);
-    logProctoringEvent('screen_share_stopped', 'critical', 'Candidate stopped screen sharing track.', true);
-    triggerViolation('screen_share_stopped', 'Candidate interrupted full-screen display sharing.');
-  };
-
-  // Reconnect Screen Share from Dialog
-  const handleReconnectScreenShare = async () => {
-    setReconnectingScreen(true);
-    try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { displaySurface: 'monitor' },
-        audio: false
-      });
-      screenStreamRef.current = stream;
-      stream.getVideoTracks()[0].addEventListener('ended', handleScreenShareStopped);
-      setScreenVerified(true);
-      setScreenDisconnected(false);
-      logProctoringEvent('screen_share_resumed', 'info', 'Candidate reconnected screen sharing successfully.');
-    } catch (err) {
-      console.error("Reconnect screen share failed:", err);
-    } finally {
-      setReconnectingScreen(false);
-    }
-  };
-
-  // =========================================================================
-  // 4. START SECURE INTERVIEW & CHUNKED VIDEO RECORDING ENGINE
-  // =========================================================================
-  const startChunkedVideoRecording = () => {
-    try {
-      // Build combined media stream (Screen Video + Mic Audio)
-      const combinedStream = new MediaStream();
-      if (screenStreamRef.current) {
-        screenStreamRef.current.getVideoTracks().forEach(t => combinedStream.addTrack(t));
-      } else if (webcamStreamRef.current) {
-        webcamStreamRef.current.getVideoTracks().forEach(t => combinedStream.addTrack(t));
-      }
-      if (micStreamRef.current) {
-        micStreamRef.current.getAudioTracks().forEach(t => combinedStream.addTrack(t));
-      }
-
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-        ? 'video/webm;codecs=vp8,opus'
-        : (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '');
-
-      const recorder = new MediaRecorder(combinedStream, mimeType ? { mimeType } : undefined);
-      recordingChunkIndexRef.current = 0;
-      recordingStartTimeRef.current = Date.now();
-
-      recorder.ondataavailable = async (e) => {
-        if (e.data && e.data.size > 0) {
-          const chunkIdx = recordingChunkIndexRef.current++;
-          const formData = new FormData();
-          formData.append('file', e.data, `chunk_${chunkIdx}.webm`);
-          formData.append('chunk_index', chunkIdx);
-          formData.append('duration_seconds', 10.0);
-          formData.append('is_final', isFinishedRef.current ? 'true' : 'false');
-
-          try {
-            await api.post(`/interviews/${sessionId}/recordings/chunks`, formData, {
-              headers: { 'Content-Type': 'multipart/form-data' }
-            });
-          } catch (uploadErr) {
-            console.warn("Chunk upload warning:", uploadErr);
-          }
-        }
-      };
-
-      recorder.start(10000); // 10s chunk slices
-      videoRecorderRef.current = recorder;
-    } catch (err) {
-      console.error("Video recording engine initialization error:", err);
-    }
-  };
-
-  const handleEnterSecureInterview = async () => {
-    setFullscreenError('');
-
-    // Pre-flight validation
-    if (!cameraVerified || !micVerified || !screenVerified || !consentAgreed) {
-      alert("Please satisfy all pre-flight verifications (Webcam, Microphone, Screen Sharing, and Consent) before entering.");
-      return;
-    }
-
-    // Submit consent record
-    try {
-      await api.post(`/interviews/${sessionId}/consent`, {
-        webcam_granted: true,
-        microphone_granted: true,
-        screen_share_granted: true,
-        recording_consent_agreed: true,
-        fullscreen_consent_agreed: true,
-        browser_info: {
-          userAgent: navigator.userAgent,
-          platform: navigator.platform,
-          screenWidth: window.screen.width,
-          screenHeight: window.screen.height
-        }
-      });
-    } catch (consentErr) {
-      console.warn("Consent recording notice:", consentErr);
-    }
-
-    try {
-      const elem = document.documentElement;
-      if (elem.requestFullscreen) {
-        await elem.requestFullscreen();
-      } else if (elem.webkitRequestFullscreen) {
-        await elem.webkitRequestFullscreen();
-      } else if (elem.msRequestFullscreen) {
-        await elem.msRequestFullscreen();
-      }
-
-      setIsFullscreen(true);
-      isFullscreenRef.current = true;
-      setHasStartedSecureMode(true);
-      hasStartedSecureModeRef.current = true;
-      isInterruptedRef.current = false;
-      currentIncidentIdRef.current = null;
-
-      // Launch progressive video recording engine
-      startChunkedVideoRecording();
-
-      // Log proctoring start event
-      logProctoringEvent('interview_started', 'info', 'Candidate entered full-screen examination mode and activated recording pipeline.');
-
-      if (currentQuestion) {
-        speakText(currentQuestion.question_text);
-      }
-    } catch (err) {
-      console.error("Full-screen request failed:", err);
-      setFullscreenError(
-        "Could not enter browser full-screen mode automatically. Please click the button again or press F11 / Fullscreen in your browser."
-      );
-    }
-  };
+  }, []);
 
   // =========================================================================
   // DEDUPLICATED THREE-STRIKE VIOLATION ENGINE (INCIDENT-BASED)
@@ -539,7 +302,915 @@ export default function CandidateInterviewRoom() {
     } catch (err) {
       console.error("Violation sync error:", err);
     }
-  }, [sessionId, isListening, logProctoringEvent]);
+  }, [sessionId, isListening, logProctoringEvent, stopRecording]);
+
+  // Load session & live security status
+  const fetchSession = useCallback(async () => {
+    try {
+      const res = await api.get(`/interviews/${sessionId}`);
+      setSession(res.data);
+
+      if (res.data.status === 'completed') {
+        const repRes = await api.get('/reports/candidate/all');
+        const match = repRes.data.find(r => r.session_id === sessionId);
+        if (match) {
+          navigate(`/candidate/results/${match.id}`);
+          return;
+        }
+      }
+
+      if (res.data.status === 'terminated_flagged') {
+        setIsTerminated(true);
+        setViolationCount(3);
+        setTerminationReason(res.data.termination_reason || 'Interview terminated and flagged for HR review.');
+        return;
+      }
+
+      try {
+        const secRes = await api.get(`/interviews/${sessionId}/security-status`);
+        setViolationCount(secRes.data.violation_count);
+        violationCountRef.current = secRes.data.violation_count;
+        if (secRes.data.is_terminated) {
+          setIsTerminated(true);
+          isTerminatedRef.current = true;
+          setTerminationReason(secRes.data.termination_reason);
+        }
+      } catch (e) {
+        console.warn("Could not retrieve initial security status:", e);
+      }
+
+      setCurrentQuestion(res.data.current_question);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [navigate, sessionId]);
+
+  useEffect(() => {
+    const initTimer = setTimeout(() => {
+      void fetchSession();
+    }, 0);
+
+    const timer = setInterval(() => {
+      if (
+        hasStartedSecureModeRef.current &&
+        !isProctoringPausedRef.current &&
+        !screenDisconnectedRef.current &&
+        !cameraDisconnectedRef.current &&
+        !isTerminatedRef.current
+      ) {
+        setTimeLeft(prev => Math.max(0, prev - 1));
+      }
+    }, 1000);
+
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(timer);
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      // Cleanup streams on unmount
+      if (webcamStreamRef.current) webcamStreamRef.current.getTracks().forEach(t => t.stop());
+      if (screenStreamRef.current) screenStreamRef.current.getTracks().forEach(t => t.stop());
+      if (micStreamRef.current) micStreamRef.current.getTracks().forEach(t => t.stop());
+      if (audioContextRef.current) {
+        try { audioContextRef.current.close(); } catch {
+          // ignore close errors
+        }
+      }
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+    };
+  }, [fetchSession]);
+
+  // =========================================================================
+  // MEDIA STREAM ATTACHMENT & LIFECYCLE EFFECTS
+  // =========================================================================
+  // Attach webcam preview when stream ready
+  useEffect(() => {
+    if (previewWebcamVideoRef.current && webcamStreamRef.current) {
+      const video = previewWebcamVideoRef.current;
+      if (video.srcObject !== webcamStreamRef.current) {
+        video.srcObject = webcamStreamRef.current;
+        video.muted = true;
+        video.playsInline = true;
+        video.play().catch(err => {
+          console.warn("[End-to-End MediaDiagnostics] Preview webcam video.play() notice:", err);
+        });
+      }
+    }
+  }, [cameraVerified]);
+
+  // Attach active room PiP webcam when started
+  useEffect(() => {
+    if (hasStartedSecureMode && activeWebcamVideoRef.current && webcamStreamRef.current) {
+      const video = activeWebcamVideoRef.current;
+      video.srcObject = webcamStreamRef.current;
+      video.muted = true;
+      video.playsInline = true;
+      video.play().catch(err => {
+        console.warn("[End-to-End MediaDiagnostics] Active PiP webcam video.play() notice:", err);
+      });
+    }
+  }, [hasStartedSecureMode]);
+
+  // Attach screen preview when ready
+  useEffect(() => {
+    if (previewScreenVideoRef.current && screenStreamRef.current) {
+      const video = previewScreenVideoRef.current;
+      if (video.srcObject !== screenStreamRef.current) {
+        video.srcObject = screenStreamRef.current;
+        video.muted = true;
+        video.playsInline = true;
+        video.play().catch(err => {
+          console.warn("[End-to-End MediaDiagnostics] Preview screen video.play() notice:", err);
+        });
+      }
+    }
+  }, [screenVerified]);
+
+  // =========================================================================
+  // 1. WEBCAM INITIALIZATION, AUDIT & AI VERIFICATION
+  // =========================================================================
+  const handleCameraStreamEnded = () => {
+    console.warn("[End-to-End MediaDiagnostics] Camera track ended by browser/hardware.");
+    setCameraVerified(false);
+    setIsWebcamActive(false);
+    setCameraDisconnected(true);
+    logProctoringEvent('webcam_disconnected', 'critical', 'Candidate webcam stream disconnected during active session.', true);
+    triggerViolation('webcam_disconnected', 'Candidate webcam was disconnected during active examination.');
+  };
+
+  const handleReconnectCamera = async () => {
+    setReconnectingCamera(true);
+    try {
+      const constraints = {
+        video: selectedVideoDeviceId ? { deviceId: { ideal: selectedVideoDeviceId } } : true,
+        audio: false
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      webcamStreamRef.current = stream;
+      setIsWebcamActive(true);
+      stream.getVideoTracks()[0].addEventListener('ended', handleCameraStreamEnded);
+      if (activeWebcamVideoRef.current) {
+        activeWebcamVideoRef.current.srcObject = stream;
+        try { await activeWebcamVideoRef.current.play(); } catch { /* ignore */ }
+      }
+      setCameraVerified(true);
+      setCameraDisconnected(false);
+      logProctoringEvent('webcam_reconnected', 'info', 'Candidate reconnected webcam successfully.');
+    } catch (e) {
+      console.error("[End-to-End MediaDiagnostics] Camera reconnect failed:", e);
+    } finally {
+      setReconnectingCamera(false);
+    }
+  };
+
+  const handleVerifyWebcam = async (overrideDeviceId = null) => {
+    setCheckingCamera(true);
+    setCameraError('');
+    setFaceDetected(false);
+
+    console.log("[End-to-End MediaDiagnostics] ========================================");
+    console.log("[End-to-End MediaDiagnostics] STARTING WEBCAM INITIALIZATION & AUDIT");
+    console.log("[End-to-End MediaDiagnostics] Secure Context:", window.isSecureContext);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setCameraError("Webcam MediaDevices API is not supported in this browser. Please use Google Chrome or Microsoft Edge over HTTPS or localhost.");
+      setCameraVerified(false);
+      setCheckingCamera(false);
+      return;
+    }
+
+    if (navigator.permissions && navigator.permissions.query) {
+      try {
+        const perm = await navigator.permissions.query({ name: 'camera' });
+        console.log(`[End-to-End MediaDiagnostics] Browser Camera Permission Status: ${perm.state}`);
+      } catch { /* permissions query unsupported */ }
+    }
+
+    if (webcamStreamRef.current) {
+      console.log("[End-to-End MediaDiagnostics] Cleaning up previous webcam stream...");
+      try {
+        webcamStreamRef.current.getTracks().forEach(t => t.stop());
+      } catch { /* ignore */ }
+      webcamStreamRef.current = null;
+      setIsWebcamActive(false);
+    }
+
+    const targetId = overrideDeviceId || selectedVideoDeviceId || undefined;
+    console.log("[End-to-End MediaDiagnostics] Selected Video Device ID:", targetId || "(auto/default)");
+
+    let stream = null;
+    let lastError = null;
+
+    // Constraint Strategy Ladder:
+    // Tier 1: Target device with ideal 720p without strict facingMode (to support USB UVC webcams on Windows)
+    try {
+      const constraintsTier1 = {
+        video: {
+          ...(targetId ? { deviceId: { ideal: targetId } } : {}),
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30 }
+        },
+        audio: false
+      };
+      console.log("[End-to-End MediaDiagnostics] Requesting getUserMedia with Tier-1 constraints:", JSON.stringify(constraintsTier1));
+      stream = await navigator.mediaDevices.getUserMedia(constraintsTier1);
+    } catch (err1) {
+      console.warn("[End-to-End MediaDiagnostics] Tier-1 constraints failed:", err1);
+      lastError = err1;
+
+      // Tier 2: Selected device with exact deviceId or simple video constraint
+      try {
+        const constraintsTier2 = {
+          video: targetId ? { deviceId: { exact: targetId } } : true,
+          audio: false
+        };
+        console.log("[End-to-End MediaDiagnostics] Retrying with Tier-2 constraints:", JSON.stringify(constraintsTier2));
+        stream = await navigator.mediaDevices.getUserMedia(constraintsTier2);
+      } catch (err2) {
+        console.warn("[End-to-End MediaDiagnostics] Tier-2 constraints failed:", err2);
+        lastError = err2;
+
+        // Tier 3: Minimal fallback { video: true }
+        try {
+          console.log("[End-to-End MediaDiagnostics] Retrying with Tier-3 generic fallback { video: true }");
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } catch (err3) {
+          console.error("[End-to-End MediaDiagnostics] All getUserMedia attempts failed:", err3);
+          lastError = err3;
+        }
+      }
+    }
+
+    if (!stream) {
+      let friendlyMessage = "Webcam access was denied or device not found. Please allow camera permissions in your browser.";
+      if (lastError) {
+        if (lastError.name === 'NotAllowedError' || lastError.name === 'PermissionDeniedError') {
+          friendlyMessage = "Camera permission was denied. Please click the camera icon in your browser address bar to Allow access, then click 'Retry Camera'.";
+        } else if (lastError.name === 'NotFoundError' || lastError.name === 'DevicesNotFoundError') {
+          friendlyMessage = "No webcam device was found. Please ensure your USB webcam is plugged in and recognized by your system.";
+        } else if (lastError.name === 'NotReadableError' || lastError.name === 'TrackStartError') {
+          friendlyMessage = "Webcam is currently in use by another application (e.g. Zoom, MS Teams, Skype, or another tab). Please close conflicting apps and retry.";
+        } else if (lastError.name === 'OverconstrainedError') {
+          friendlyMessage = `Camera does not support constraint: ${lastError.constraint || 'resolution'}. Retrying with generic settings...`;
+        } else if (lastError.message) {
+          friendlyMessage = lastError.message;
+        }
+      }
+      setCameraError(friendlyMessage);
+      setCameraVerified(false);
+      setIsWebcamActive(false);
+      setCheckingCamera(false);
+      return;
+    }
+
+    webcamStreamRef.current = stream;
+    setIsWebcamActive(true);
+    const videoTrack = stream.getVideoTracks()[0];
+    if (!videoTrack) {
+      setCameraError("Media stream returned without any active video tracks.");
+      setCameraVerified(false);
+      setCheckingCamera(false);
+      return;
+    }
+
+    const trackSettings = videoTrack.getSettings ? videoTrack.getSettings() : {};
+    console.log("[End-to-End MediaDiagnostics] Camera video track acquired:", {
+      label: videoTrack.label,
+      readyState: videoTrack.readyState,
+      enabled: videoTrack.enabled,
+      muted: videoTrack.muted,
+      settings: trackSettings
+    });
+
+    setCameraActiveDeviceName(videoTrack.label || "Connected Webcam");
+    if (trackSettings.width && trackSettings.height) {
+      setCameraResolution(`${trackSettings.width}x${trackSettings.height}`);
+    }
+
+    updateAvailableDevices();
+
+    videoTrack.addEventListener('ended', handleCameraStreamEnded);
+    videoTrack.addEventListener('mute', () => {
+      console.warn("[End-to-End MediaDiagnostics] Video track muted event triggered.");
+    });
+    videoTrack.addEventListener('unmute', () => {
+      console.log("[End-to-End MediaDiagnostics] Video track unmuted event triggered.");
+    });
+
+    // Attach to preview video element
+    const video = previewWebcamVideoRef.current;
+    if (!video) {
+      console.error("[End-to-End MediaDiagnostics] previewWebcamVideoRef.current is null! Ensure video element is mounted in DOM.");
+      setCameraError("Video preview element failed to attach. Please refresh the page.");
+      setCameraVerified(false);
+      setCheckingCamera(false);
+      return;
+    }
+
+    video.srcObject = stream;
+    video.muted = true;
+    video.playsInline = true;
+    video.autoplay = true;
+
+    try {
+      await video.play();
+      console.log("[End-to-End MediaDiagnostics] video.play() resolved successfully.");
+    } catch (playErr) {
+      console.warn("[End-to-End MediaDiagnostics] video.play() rejected (may be non-fatal if autoplay policies apply):", playErr);
+    }
+
+    // Wait for video metadata / canplay / playing
+    if (video.videoWidth === 0 || video.readyState < 2) {
+      console.log("[End-to-End MediaDiagnostics] Awaiting video metadata & initial frames...");
+      await new Promise(resolve => {
+        let isDone = false;
+        const onReady = () => {
+          if (!isDone) {
+            isDone = true;
+            video.removeEventListener('loadedmetadata', onReady);
+            video.removeEventListener('canplay', onReady);
+            video.removeEventListener('playing', onReady);
+            resolve();
+          }
+        };
+        video.addEventListener('loadedmetadata', onReady);
+        video.addEventListener('canplay', onReady);
+        video.addEventListener('playing', onReady);
+        setTimeout(onReady, 1500);
+      });
+    }
+
+    // Allow hardware auto-exposure to settle
+    await new Promise(res => setTimeout(res, 500));
+
+    console.log(`[End-to-End MediaDiagnostics] Video element metrics: readyState=${video.readyState}, dimensions=${video.videoWidth}x${video.videoHeight}, paused=${video.paused}`);
+
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      setCameraError("Camera connected, but video frame dimension is 0x0. Please verify camera privacy switch or system drivers.");
+      setCameraVerified(false);
+      setCheckingCamera(false);
+      return;
+    }
+
+    // Offscreen canvas frame pixel analysis
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(640, video.videoWidth || 640);
+    canvas.height = Math.min(480, video.videoHeight || 480);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let totalLuma = 0;
+    for (let i = 0; i < imgData.length; i += 4) {
+      totalLuma += (imgData[i] * 0.299 + imgData[i+1] * 0.587 + imgData[i+2] * 0.114);
+    }
+    const avgBrightness = totalLuma / (imgData.length / 4);
+    console.log(`[End-to-End MediaDiagnostics] Frame average brightness: ${avgBrightness.toFixed(2)}`);
+
+    if (avgBrightness < 10.0) {
+      setCameraVerified(false);
+      setFaceDetected(false);
+      setCameraError("Black screen detected! Your camera preview is completely dark or obstructed. Please open your physical camera privacy slider and sit in a well-lit area.");
+      setCheckingCamera(false);
+      return;
+    }
+
+    // Send snapshot to backend for verification
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        setCameraVerified(false);
+        setCameraError("Failed to capture video snapshot for verification.");
+        setCheckingCamera(false);
+        return;
+      }
+
+      try {
+        const formData = new FormData();
+        formData.append('file', blob, 'candidate_frame.jpg');
+        const res = await api.post(`/interviews/${sessionId}/verify-camera-frame`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+
+        if (res.data.valid && res.data.has_face) {
+          setCameraVerified(true);
+          setFaceDetected(true);
+          setCameraError('');
+          console.log("[End-to-End MediaDiagnostics] Backend AI verification succeeded: face detected and camera confirmed.");
+        } else {
+          setCameraVerified(false);
+          setFaceDetected(false);
+          setCameraError(res.data.error || "No human face detected. Please face the camera directly in a well-lit area.");
+        }
+      } catch (apiErr) {
+        console.warn("[End-to-End MediaDiagnostics] Backend verification notice:", apiErr);
+        if (avgBrightness >= 15.0 && videoTrack.readyState === 'live') {
+          setCameraVerified(true);
+          setFaceDetected(true);
+          setCameraError('');
+          console.log("[End-to-End MediaDiagnostics] Camera passed via local frame validation.");
+        } else {
+          setCameraVerified(false);
+          setCameraError("Camera verification failed. Please try again.");
+        }
+      } finally {
+        setCheckingCamera(false);
+      }
+    }, 'image/jpeg', 0.85);
+  };
+
+  // =========================================================================
+  // 2. MICROPHONE INITIALIZATION, AUDIO LEVEL METER & AUDIT
+  // =========================================================================
+  const handleMicStreamEnded = () => {
+    console.warn("[End-to-End MediaDiagnostics] Microphone track ended.");
+    setMicVerified(false);
+    logProctoringEvent('microphone_disconnected', 'critical', 'Candidate microphone stream disconnected during active session.', true);
+  };
+
+  const handleVerifyMicrophone = async (overrideDeviceId = null) => {
+    setCheckingMic(true);
+    setMicError('');
+    console.log("[End-to-End MediaDiagnostics] ========================================");
+    console.log("[End-to-End MediaDiagnostics] STARTING MICROPHONE INITIALIZATION & AUDIT");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setMicError("Microphone access is not supported in this browser context.");
+      setCheckingMic(false);
+      setMicVerified(false);
+      return;
+    }
+
+    if (navigator.permissions && navigator.permissions.query) {
+      try {
+        const perm = await navigator.permissions.query({ name: 'microphone' });
+        console.log(`[End-to-End MediaDiagnostics] Browser Microphone Permission Status: ${perm.state}`);
+      } catch { /* ignore */ }
+    }
+
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    if (micStreamRef.current) {
+      try { micStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      micStreamRef.current = null;
+    }
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      try { await audioContextRef.current.close(); } catch { /* ignore */ }
+    }
+
+    const targetId = overrideDeviceId || selectedAudioDeviceId || undefined;
+    console.log("[End-to-End MediaDiagnostics] Target Audio Device ID:", targetId || "(auto-select default/USB)");
+
+    let stream = null;
+    let lastError = null;
+
+    try {
+      const constraints = {
+        audio: targetId ? { deviceId: { ideal: targetId } } : true
+      };
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (err1) {
+      console.warn("[End-to-End MediaDiagnostics] Targeted mic constraints failed, retrying { audio: true }:", err1);
+      lastError = err1;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err2) {
+        console.error("[End-to-End MediaDiagnostics] All mic getUserMedia attempts failed:", err2);
+        lastError = err2;
+      }
+    }
+
+    if (!stream) {
+      let friendlyMsg = "Microphone permission was denied. Please allow microphone access in your browser.";
+      if (lastError) {
+        if (lastError.name === 'NotAllowedError' || lastError.name === 'PermissionDeniedError') {
+          friendlyMsg = "Microphone permission was denied. Click the permissions icon in your browser address bar to Allow access, then retry.";
+        } else if (lastError.name === 'NotFoundError' || lastError.name === 'DevicesNotFoundError') {
+          friendlyMsg = "No microphone hardware was detected. Please connect a microphone or headset and retry.";
+        } else if (lastError.name === 'NotReadableError' || lastError.name === 'TrackStartError') {
+          friendlyMsg = "Microphone is in use by another application. Please close other audio software and retry.";
+        } else if (lastError.message) {
+          friendlyMsg = lastError.message;
+        }
+      }
+      setMicError(friendlyMsg);
+      setMicVerified(false);
+      setCheckingMic(false);
+      return;
+    }
+
+    micStreamRef.current = stream;
+    const audioTrack = stream.getAudioTracks()[0];
+    if (!audioTrack) {
+      setMicError("No active audio track received from microphone.");
+      setMicVerified(false);
+      setCheckingMic(false);
+      return;
+    }
+
+    console.log(`[End-to-End MediaDiagnostics] Microphone audio track acquired:`, {
+      label: audioTrack.label,
+      readyState: audioTrack.readyState,
+      enabled: audioTrack.enabled,
+      muted: audioTrack.muted
+    });
+
+    updateAvailableDevices();
+
+    audioTrack.addEventListener('ended', handleMicStreamEnded);
+    audioTrack.addEventListener('mute', () => {
+      console.warn("[End-to-End MediaDiagnostics] Microphone track muted.");
+    });
+    audioTrack.addEventListener('unmute', () => {
+      console.log("[End-to-End MediaDiagnostics] Microphone track unmuted.");
+    });
+
+    // Web Audio API Audio Level Meter
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      const audioCtx = new AudioContext();
+      audioContextRef.current = audioCtx;
+
+      if (audioCtx.state === 'suspended') {
+        console.log("[End-to-End MediaDiagnostics] Resuming suspended AudioContext...");
+        await audioCtx.resume();
+      }
+
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.5;
+      analyserRef.current = analyser;
+
+      const source = audioCtx.createMediaStreamSource(stream);
+      source.connect(analyser);
+
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const updateLevel = () => {
+        if (!analyserRef.current) return;
+        analyser.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          sum += dataArray[i];
+        }
+        const avg = sum / dataArray.length;
+        const pct = Math.min(100, Math.round((avg / 96) * 100));
+        setAudioLevel(pct);
+        animFrameRef.current = requestAnimationFrame(updateLevel);
+      };
+      updateLevel();
+    } catch (audioErr) {
+      console.warn("[End-to-End MediaDiagnostics] Audio meter initialization error:", audioErr);
+    }
+
+    setMicVerified(true);
+    setCheckingMic(false);
+    console.log("[End-to-End MediaDiagnostics] Microphone verified successfully.");
+  };
+
+  // =========================================================================
+  // 3. STRICT ENTIRE-SCREEN SHARING VALIDATION & CONTINUOUS MONITORING
+  // =========================================================================
+  const validateEntireScreenStream = (stream) => {
+    if (!stream) {
+      return { ok: false, error: "Full-screen sharing is required to start the interview." };
+    }
+    const track = stream.getVideoTracks()[0];
+    if (!track || track.readyState !== 'live') {
+      try { stream.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      return { ok: false, error: "Screen sharing track is inactive. Please select Entire Screen." };
+    }
+
+    const settings = typeof track.getSettings === 'function' ? track.getSettings() : {};
+    const displaySurface = settings.displaySurface;
+    console.log(`[End-to-End MediaDiagnostics] Screen track acquired: ${track.label}, readyState: ${track.readyState}, displaySurface: ${displaySurface}`);
+
+    if (displaySurface === 'browser') {
+      try { stream.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      return { ok: false, error: "Chrome tab sharing is not allowed. Please select Entire Screen." };
+    }
+    if (displaySurface === 'window') {
+      try { stream.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      return { ok: false, error: "Application window sharing is not allowed. Please select Entire Screen." };
+    }
+    // Fail-closed: accept ONLY explicit "monitor"
+    if (displaySurface !== 'monitor') {
+      try { stream.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      return {
+        ok: false,
+        error: "Unable to verify Entire Screen sharing in this browser. Please select Entire Screen using Chrome or Edge."
+      };
+    }
+
+    return { ok: true, track, displaySurface };
+  };
+
+  const requestEntireScreenDisplayMedia = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      throw new Error("Screen display capture is not supported in this browser. Please use Google Chrome or Microsoft Edge.");
+    }
+    try {
+      return await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'monitor' },
+        audio: false
+      });
+    } catch (err1) {
+      if (err1.name === 'NotAllowedError' || err1.name === 'AbortError') {
+        throw err1;
+      }
+      console.warn("[End-to-End MediaDiagnostics] getDisplayMedia with monitor hint failed, retrying generic picker:", err1);
+      return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    }
+  };
+
+  const handleScreenShareStopped = useCallback(() => {
+    console.warn("[End-to-End MediaDiagnostics] Entire screen sharing stopped/interrupted.");
+    if (screenStreamRef.current) {
+      try { screenStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      screenStreamRef.current = null;
+    }
+    if (previewScreenVideoRef.current) {
+      previewScreenVideoRef.current.srcObject = null;
+    }
+    verifiedDisplaySurfaceRef.current = null;
+    setScreenVerified(false);
+    setIsScreenActive(false);
+    setScreenError("Screen sharing was interrupted. Your interview has been paused.");
+
+    if (hasStartedSecureModeRef.current && !isTerminatedRef.current) {
+      setScreenDisconnected(true);
+      screenDisconnectedRef.current = true;
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      logProctoringEvent('screen_share_stopped', 'critical', 'Screen sharing was interrupted. Your interview has been paused.', true, {
+        stoppedAt: new Date().toISOString()
+      });
+      triggerViolation('screen_share_stopped', 'Screen sharing was interrupted. Your interview has been paused.');
+    }
+  }, [logProctoringEvent, triggerViolation]);
+
+  const handleVerifyScreenShare = async () => {
+    setCheckingScreen(true);
+    setScreenError('');
+    console.log("[End-to-End MediaDiagnostics] ========================================");
+    console.log("[End-to-End MediaDiagnostics] STARTING STRICT ENTIRE-SCREEN SHARING CHECK");
+
+    if (screenStreamRef.current) {
+      try { screenStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      screenStreamRef.current = null;
+      setIsScreenActive(false);
+      verifiedDisplaySurfaceRef.current = null;
+    }
+
+    let stream = null;
+    try {
+      stream = await requestEntireScreenDisplayMedia();
+    } catch (err) {
+      console.error("[End-to-End MediaDiagnostics] Screen sharing cancelled or failed:", err);
+      if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
+        setScreenError("Full-screen sharing is required to start the interview.");
+      } else {
+        setScreenError(err.message || "Failed to start screen sharing.");
+      }
+      setScreenVerified(false);
+      setIsScreenActive(false);
+      setCheckingScreen(false);
+      return;
+    }
+
+    const validation = validateEntireScreenStream(stream);
+    if (!validation.ok) {
+      console.warn("[End-to-End MediaDiagnostics] Display surface rejected:", validation.error);
+      if (previewScreenVideoRef.current) previewScreenVideoRef.current.srcObject = null;
+      screenStreamRef.current = null;
+      verifiedDisplaySurfaceRef.current = null;
+      setScreenError(validation.error);
+      setScreenVerified(false);
+      setIsScreenActive(false);
+      setCheckingScreen(false);
+      return;
+    }
+
+    screenStreamRef.current = stream;
+    verifiedDisplaySurfaceRef.current = 'monitor';
+    setIsScreenActive(true);
+    validation.track.addEventListener('ended', handleScreenShareStopped);
+
+    const video = previewScreenVideoRef.current;
+    if (video) {
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+      video.autoplay = true;
+      try { await video.play(); } catch { /* ignore */ }
+    }
+
+    setScreenVerified(true);
+    setIsScreenActive(true);
+    setCheckingScreen(false);
+    logProctoringEvent('screen_share_started', 'info', 'Candidate verified Entire Screen sharing (displaySurface=monitor).', false, {
+      displaySurface: 'monitor',
+      trackLabel: validation.track.label,
+      startedAt: new Date().toISOString()
+    });
+    console.log("[End-to-End MediaDiagnostics] Entire Screen sharing verified successfully (displaySurface=monitor).");
+  };
+
+  // Reconnect Screen Share from Pause Dialog
+  const handleReconnectScreenShare = async () => {
+    setReconnectingScreen(true);
+    setScreenError('');
+    try {
+      const stream = await requestEntireScreenDisplayMedia();
+      const validation = validateEntireScreenStream(stream);
+      if (!validation.ok) {
+        setScreenError(validation.error);
+        setScreenVerified(false);
+        return;
+      }
+
+      if (screenStreamRef.current) {
+        try { screenStreamRef.current.getTracks().forEach(t => t.stop()); } catch { /* ignore */ }
+      }
+      screenStreamRef.current = stream;
+      verifiedDisplaySurfaceRef.current = 'monitor';
+      setIsScreenActive(true);
+      validation.track.addEventListener('ended', handleScreenShareStopped);
+      setScreenVerified(true);
+      setScreenDisconnected(false);
+      screenDisconnectedRef.current = false;
+
+      if (previewScreenVideoRef.current) {
+        previewScreenVideoRef.current.srcObject = stream;
+        try { await previewScreenVideoRef.current.play(); } catch { /* ignore */ }
+      }
+      await logProctoringEvent('screen_share_resumed', 'info', 'Candidate reconnected Entire Screen sharing (displaySurface=monitor).', false, {
+        displaySurface: 'monitor',
+        resumedAt: new Date().toISOString()
+      });
+    } catch (err) {
+      console.error("[End-to-End MediaDiagnostics] Reconnect screen share failed:", err);
+      if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
+        setScreenError("Full-screen sharing is required to start the interview.");
+      } else {
+        setScreenError(err.message || "Screen sharing reconnection failed.");
+      }
+    } finally {
+      setReconnectingScreen(false);
+    }
+  };
+
+  // =========================================================================
+  // 4. START SECURE INTERVIEW & CHUNKED VIDEO RECORDING ENGINE
+  // =========================================================================
+  const startChunkedVideoRecording = () => {
+    try {
+      // Build combined media stream (Screen Video + Mic Audio)
+      const combinedStream = new MediaStream();
+      if (screenStreamRef.current) {
+        screenStreamRef.current.getVideoTracks().forEach(t => combinedStream.addTrack(t));
+      } else if (webcamStreamRef.current) {
+        webcamStreamRef.current.getVideoTracks().forEach(t => combinedStream.addTrack(t));
+      }
+      if (micStreamRef.current) {
+        micStreamRef.current.getAudioTracks().forEach(t => combinedStream.addTrack(t));
+      }
+
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
+        ? 'video/webm;codecs=vp8,opus'
+        : (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '');
+
+      const recorder = new MediaRecorder(combinedStream, mimeType ? { mimeType } : undefined);
+      recordingChunkIndexRef.current = 0;
+      recordingStartTimeRef.current = Date.now();
+
+      recorder.ondataavailable = async (e) => {
+        if (e.data && e.data.size > 0) {
+          const chunkIdx = recordingChunkIndexRef.current++;
+          const formData = new FormData();
+          formData.append('file', e.data, `chunk_${chunkIdx}.webm`);
+          formData.append('chunk_index', chunkIdx);
+          formData.append('duration_seconds', 10.0);
+          formData.append('is_final', isFinishedRef.current ? 'true' : 'false');
+
+          try {
+            await api.post(`/interviews/${sessionId}/recordings/chunks`, formData, {
+              headers: { 'Content-Type': 'multipart/form-data' }
+            });
+          } catch (uploadErr) {
+            console.warn("Chunk upload warning:", uploadErr);
+          }
+        }
+      };
+
+      recorder.start(10000); // 10s chunk slices
+      videoRecorderRef.current = recorder;
+    } catch (err) {
+      console.error("Video recording engine initialization error:", err);
+    }
+  };
+
+  const handleEnterSecureInterview = async () => {
+    setFullscreenError('');
+
+    // Re-validate live streams directly before starting (fails closed)
+    const camTrack = webcamStreamRef.current?.getVideoTracks()?.[0];
+    const micTrack = micStreamRef.current?.getAudioTracks()?.[0];
+    const screenCheck = validateEntireScreenStream(screenStreamRef.current);
+
+    if (!cameraVerified || !faceDetected || !camTrack || camTrack.readyState !== 'live') {
+      setFullscreenError("Valid live webcam feed with face confirmation is required before starting.");
+      return;
+    }
+    if (!micVerified || !micTrack || micTrack.readyState !== 'live') {
+      setFullscreenError("Active microphone verification is required before starting.");
+      return;
+    }
+    if (!screenVerified || !screenCheck.ok || screenCheck.displaySurface !== 'monitor') {
+      setScreenVerified(false);
+      setScreenError(screenCheck.error || "Full-screen sharing is required to start the interview.");
+      setFullscreenError(screenCheck.error || "Entire Screen sharing verification is required before starting.");
+      return;
+    }
+    if (!consentAgreed) {
+      setFullscreenError("You must accept the recording and proctoring consent policy before starting.");
+      return;
+    }
+
+    // Activate browser full-screen first (required condition #5)
+    try {
+      const elem = document.documentElement;
+      if (!document.fullscreenElement) {
+        if (elem.requestFullscreen) await elem.requestFullscreen();
+        else if (elem.webkitRequestFullscreen) await elem.webkitRequestFullscreen();
+        else if (elem.msRequestFullscreen) await elem.msRequestFullscreen();
+      }
+      const fsActive = !!(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.mozFullScreenElement ||
+        document.msFullscreenElement
+      );
+      if (!fsActive) {
+        throw new Error("Browser full-screen mode was not activated.");
+      }
+    } catch (err) {
+      console.error("Full-screen request failed:", err);
+      setFullscreenError(
+        "Browser full-screen mode is required to start the interview. Please allow full-screen and click Start again."
+      );
+      return;
+    }
+
+    // Persist consent & verify backend interview-start authorization
+    try {
+      await api.post(`/interviews/${sessionId}/consent`, {
+        webcam_granted: true,
+        microphone_granted: true,
+        screen_share_granted: true,
+        recording_consent_agreed: true,
+        fullscreen_consent_agreed: true,
+        browser_info: {
+          userAgent: navigator.userAgent,
+          platform: navigator.platform,
+          screenWidth: window.screen.width,
+          screenHeight: window.screen.height,
+          displaySurface: 'monitor'
+        }
+      });
+
+      await api.post(`/interviews/${sessionId}/enter-secure-mode`);
+    } catch (authErr) {
+      console.error("Backend interview start authorization failed:", authErr);
+      if (document.fullscreenElement && document.exitFullscreen) {
+        try { await document.exitFullscreen(); } catch { /* ignore */ }
+      }
+      setFullscreenError(
+        authErr.response?.data?.detail || "Backend rejected interview start: complete all hardware and Entire Screen verifications."
+      );
+      return;
+    }
+
+    setIsFullscreen(true);
+    isFullscreenRef.current = true;
+    setHasStartedSecureMode(true);
+    hasStartedSecureModeRef.current = true;
+    isInterruptedRef.current = false;
+    currentIncidentIdRef.current = null;
+
+    // Launch progressive video recording engine
+    startChunkedVideoRecording();
+
+    // Log proctoring start event
+    logProctoringEvent('interview_started', 'info', 'Candidate entered full-screen examination mode and activated recording pipeline.', false, {
+      displaySurface: 'monitor'
+    });
+
+    if (currentQuestion) {
+      speakText(currentQuestion.question_text);
+    }
+  };
 
   // Browser Event Listeners
   useEffect(() => {
@@ -628,6 +1299,226 @@ export default function CandidateInterviewRoom() {
     }
   };
 
+  // =========================================================================
+  // CONTINUOUS AI PROCTORING & FACE PRESENCE MONITORING LOOP
+  // =========================================================================
+  const handleManualCheckCamera = async () => {
+    setCheckingProctoringCamera(true);
+    try {
+      if (activeWebcamVideoRef.current && webcamStreamRef.current) {
+        const video = activeWebcamVideoRef.current;
+        if (!offscreenCanvasRef.current) offscreenCanvasRef.current = document.createElement('canvas');
+        const canvas = offscreenCanvasRef.current;
+        canvas.width = 320;
+        canvas.height = 240;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, 320, 240);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+        if (blob) {
+          const formData = new FormData();
+          formData.append('file', blob, 'manual_audit.jpg');
+          const res = await api.post(`/interviews/${sessionId}/verify-camera-frame`, formData, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          });
+          if (res.data.valid && res.data.has_face && !res.data.is_obstructed) {
+            consecutiveNormalRef.current = 2;
+            consecutiveFailuresRef.current = 0;
+            if (activeIncidentRef.current) {
+              const inc = activeIncidentRef.current;
+              const durationSec = Math.max(1, ((Date.now() - inc.startTime) / 1000).toFixed(1));
+              logProctoringEvent(inc.eventType, 'info', `Camera and face presence restored after ${durationSec}s.`, false, {
+                incident_id: inc.incidentId,
+                is_recovery: true,
+                duration_seconds: parseFloat(durationSec),
+                warning_count: inc.warningCount,
+                candidate_warning_status: 'recovered',
+                classification: inc.classification
+              });
+              activeIncidentRef.current = null;
+            }
+            setProctoringAlert(null);
+            setIsProctoringPaused(false);
+            setProctoringPauseReason('');
+          } else {
+            setProctoringPauseReason(res.data.alert_message || res.data.error || 'Camera obstruction or face absence still detected.');
+          }
+        }
+      }
+    } catch (e) {
+      console.warn("Manual check camera error:", e);
+    } finally {
+      setCheckingProctoringCamera(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!hasStartedSecureMode || isTerminated) return;
+
+    let intervalId = null;
+
+    const runVisionAudit = async () => {
+      // Continuously monitor screen-sharing track health
+      if (!screenDisconnectedRef.current) {
+        const scrTrack = screenStreamRef.current?.getVideoTracks()?.[0];
+        const scrSurface = scrTrack && typeof scrTrack.getSettings === 'function'
+          ? scrTrack.getSettings().displaySurface
+          : null;
+        if (!scrTrack || scrTrack.readyState !== 'live' || scrSurface !== 'monitor') {
+          handleScreenShareStopped();
+          return;
+        }
+      }
+
+      if (isAnalyzingFrameRef.current) return;
+      if (!webcamStreamRef.current) return;
+
+      const videoTrack = webcamStreamRef.current.getVideoTracks()[0];
+      if (!videoTrack || videoTrack.readyState !== 'live' || videoTrack.muted) {
+        setCameraDisconnected(true);
+        setIsProctoringPaused(true);
+        setProctoringPauseReason('Camera track disconnected or muted.');
+        return;
+      }
+
+      const video = activeWebcamVideoRef.current;
+      if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+        return;
+      }
+
+      isAnalyzingFrameRef.current = true;
+      try {
+        if (!offscreenCanvasRef.current) {
+          offscreenCanvasRef.current = document.createElement('canvas');
+        }
+        const canvas = offscreenCanvasRef.current;
+        canvas.width = 320;
+        canvas.height = 240;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, 320, 240);
+
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+        if (!blob) return;
+
+        const formData = new FormData();
+        formData.append('file', blob, 'live_audit.jpg');
+        const res = await api.post(`/interviews/${sessionId}/verify-camera-frame`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+
+        const data = res.data;
+        const isFailing = !data.valid || data.is_obstructed || !data.has_face || data.classification === 'multiple_faces';
+
+        if (isFailing) {
+          consecutiveNormalRef.current = 0;
+          consecutiveFailuresRef.current += 1;
+          const fails = consecutiveFailuresRef.current;
+
+          // Temporal validation:
+          // 1 fail: investigating (do not flag immediately to avoid false positive on 1 quick movement)
+          // 2 fails (~5.6s): Warning banner + backend incident record
+          // 4 fails (~11.2s): Repeated Warning
+          // 6 fails (~16.8s): Persistent Anomaly -> Temporary Interview Pause with Recovery Modal
+
+          if (fails >= 2) {
+            const classification = data.classification || (data.is_obstructed ? 'camera_obstructed' : 'face_not_detected');
+            const alertMsg = data.alert_message || (data.is_obstructed
+              ? 'Camera Obstruction Detected – Please remove any object covering the camera.'
+              : 'Face Not Detected – Please stay centered in front of the camera.');
+            const eventType = data.event_type || classification;
+            const severity = data.severity || (data.classification === 'multiple_faces' ? 'critical' : 'high');
+
+            if (!activeIncidentRef.current) {
+              const incId = `inc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+              activeIncidentRef.current = {
+                incidentId: incId,
+                eventType,
+                classification,
+                startTime: Date.now(),
+                warningCount: 1,
+                isPaused: false
+              };
+              logProctoringEvent(eventType, severity, alertMsg, severity === 'critical', {
+                incident_id: incId,
+                duration_seconds: parseFloat((fails * 2.8).toFixed(1)),
+                warning_count: 1,
+                candidate_warning_status: 'first_warning',
+                classification: classification,
+                brightness: data.brightness,
+                std_dev: data.std_dev,
+                face_count: data.face_count
+              });
+            } else {
+              const elapsedSec = ((Date.now() - activeIncidentRef.current.startTime) / 1000).toFixed(1);
+              const newCount = fails >= 4 ? 2 : 1;
+              activeIncidentRef.current.warningCount = newCount;
+              logProctoringEvent(eventType, severity, alertMsg, severity === 'critical', {
+                incident_id: activeIncidentRef.current.incidentId,
+                duration_seconds: parseFloat(elapsedSec),
+                warning_count: newCount,
+                candidate_warning_status: fails >= 6 ? 'pause_enforced' : 'repeated_warning',
+                classification: classification
+              });
+            }
+
+            setProctoringAlert({
+              visible: true,
+              title: data.classification === 'multiple_faces' ? 'Security Alert: Multiple Faces' :
+                     data.classification === 'camera_obstructed' ? 'Camera Obstruction Warning' :
+                     'Face Presence Warning',
+              message: alertMsg,
+              severity: severity,
+              count: activeIncidentRef.current?.warningCount || 1
+            });
+
+            if (fails >= 6 && !activeIncidentRef.current?.isPaused) {
+              activeIncidentRef.current.isPaused = true;
+              setIsProctoringPaused(true);
+              setProctoringPauseReason(
+                data.classification === 'multiple_faces'
+                  ? 'Multiple people detected in camera view. The interview is temporarily paused until only you are visible.'
+                  : data.classification === 'camera_obstructed'
+                  ? 'Camera lens is covered or black. The interview is temporarily paused until camera view is clear.'
+                  : 'Face is not detected in camera frame. The interview is temporarily paused until you return to view.'
+              );
+            }
+          }
+        } else {
+          // Normal frame with verified single face
+          consecutiveNormalRef.current += 1;
+          consecutiveFailuresRef.current = 0;
+
+          // Sustained recovery (2 consecutive normal frames)
+          if (activeIncidentRef.current && consecutiveNormalRef.current >= 2) {
+            const inc = activeIncidentRef.current;
+            const durationSec = Math.max(1, ((Date.now() - inc.startTime) / 1000).toFixed(1));
+            logProctoringEvent(inc.eventType, 'info', `Camera and face presence restored after ${durationSec}s.`, false, {
+              incident_id: inc.incidentId,
+              is_recovery: true,
+              duration_seconds: parseFloat(durationSec),
+              warning_count: inc.warningCount,
+              candidate_warning_status: 'recovered',
+              classification: inc.classification
+            });
+
+            activeIncidentRef.current = null;
+            setProctoringAlert(null);
+            setIsProctoringPaused(false);
+            setProctoringPauseReason('');
+          }
+        }
+      } catch (err) {
+        console.warn("[Proctoring Loop Notice]:", err);
+      } finally {
+        isAnalyzingFrameRef.current = false;
+      }
+    };
+
+    intervalId = setInterval(runVisionAudit, 2800);
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, [hasStartedSecureMode, isTerminated, logProctoringEvent, handleScreenShareStopped, sessionId]);
+
   // Web Speech TTS
   const speakText = (text) => {
     if (!window.speechSynthesis) return;
@@ -668,11 +1559,17 @@ export default function CandidateInterviewRoom() {
         recognition.onerror = () => {};
         recognition.start();
         recognitionRef.current = recognition;
-      } catch (e) {}
+      } catch { /* fallback if Web Speech is unavailable */ }
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stream = null;
+      if (micStreamRef.current && micStreamRef.current.getAudioTracks().some(t => t.readyState === 'live')) {
+        const liveTrack = micStreamRef.current.getAudioTracks().find(t => t.readyState === 'live');
+        stream = new MediaStream([liveTrack.clone()]);
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
@@ -710,18 +1607,8 @@ export default function CandidateInterviewRoom() {
     }
   };
 
-  const stopRecording = () => {
-    setIsListening(false);
-    if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch (e) {}
-    }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try { mediaRecorderRef.current.stop(); } catch (e) {}
-    }
-  };
-
   const toggleListening = () => {
-    if (isTerminated) return;
+    if (isTerminated || screenDisconnected || cameraDisconnected || isProctoringPaused) return;
     if (isListening) {
       stopRecording();
     } else {
@@ -739,13 +1626,17 @@ export default function CandidateInterviewRoom() {
       });
       if (res.data?.transcript && res.data.transcript.trim()) {
         setAnswerText(res.data.transcript.trim());
+        setSttError('');
       } else if (liveTranscriptRef.current) {
         setAnswerText(liveTranscriptRef.current);
       }
     } catch (err) {
-      console.warn("Whisper refinement notice:", err);
+      const detail = err.response?.data?.detail;
+      console.warn("Whisper transcription error:", detail || err);
       if (liveTranscriptRef.current) {
         setAnswerText(liveTranscriptRef.current);
+      } else {
+        setSttError(detail || "Speech transcription failed. Please type your response or retry recording.");
       }
     } finally {
       setIsTranscribing(false);
@@ -753,7 +1644,7 @@ export default function CandidateInterviewRoom() {
   };
 
   const handleSubmitAnswer = async () => {
-    if (!answerText.trim() || !currentQuestion || isTerminated) return;
+    if (!answerText.trim() || !currentQuestion || isTerminated || screenDisconnected || cameraDisconnected || isProctoringPaused) return;
     setSubmitting(true);
     setLastFeedback(null);
 
@@ -771,7 +1662,7 @@ export default function CandidateInterviewRoom() {
         isFinishedRef.current = true;
         // Finalize video recording
         if (videoRecorderRef.current && videoRecorderRef.current.state !== 'inactive') {
-          try { videoRecorderRef.current.stop(); } catch (e) {}
+          try { videoRecorderRef.current.stop(); } catch { /* ignore */ }
         }
         try {
           await api.post(`/interviews/${sessionId}/recordings/finalize`);
@@ -801,7 +1692,7 @@ export default function CandidateInterviewRoom() {
       <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-8 h-8 animate-spin text-brand-500" />
-          <span className="text-sm font-semibold tracking-wide text-slate-300">Initializing Secure Interview Room...</span>
+          <span className="text-sm font-semibold tracking-wide text-slate-300">Initializing End-to-End Interview Room...</span>
         </div>
       </div>
     );
@@ -828,10 +1719,10 @@ export default function CandidateInterviewRoom() {
               <ShieldCheck className="w-8 h-8" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Smart<span className="text-brand-400">Recruit</span> Secure Examination Mode
+              End<span className="text-brand-400">-to-End</span> AI Mock Interview Pre-Check
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 max-w-lg mx-auto">
-              This remote interview incorporates real-time webcam monitoring, entire screen sharing, voice recording, and AI proctoring for compliance integrity.
+              Complete webcam, microphone, entire-screen sharing, and recording consent verification before starting your voice or text interview on End-to-End.
             </p>
           </div>
 
@@ -853,7 +1744,15 @@ export default function CandidateInterviewRoom() {
                 </div>
                 {cameraVerified ? (
                   <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
-                    <ShieldCheck className="w-3 h-3" /> Ready
+                    <ShieldCheck className="w-3 h-3" /> Face & Camera Verified
+                  </span>
+                ) : checkingCamera ? (
+                  <span className="text-[10px] font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20 flex items-center gap-1 animate-pulse">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Verifying Hardware...
+                  </span>
+                ) : cameraError ? (
+                  <span className="text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> Check Failed
                   </span>
                 ) : (
                   <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
@@ -862,42 +1761,91 @@ export default function CandidateInterviewRoom() {
                 )}
               </div>
 
-              {/* Webcam Preview Video */}
+              {/* Camera Device Selector if multiple devices exist */}
+              {videoDevices.length > 1 && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                    Select Camera Device:
+                  </label>
+                  <select
+                    value={selectedVideoDeviceId}
+                    onChange={(e) => {
+                      const newId = e.target.value;
+                      setSelectedVideoDeviceId(newId);
+                      handleVerifyWebcam(newId);
+                    }}
+                    disabled={checkingCamera}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-brand-500"
+                  >
+                    {videoDevices.map((dev, idx) => (
+                      <option key={dev.deviceId || idx} value={dev.deviceId}>
+                        {dev.label || `Camera ${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Webcam Preview Video - ALWAYS mounted in DOM */}
               <div className="relative aspect-video rounded-xl bg-black overflow-hidden border border-slate-700 flex items-center justify-center">
-                {cameraVerified ? (
+                <video
+                  ref={previewWebcamVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className={`w-full h-full object-cover -scale-x-100 ${isWebcamActive ? 'block' : 'hidden'}`}
+                />
+
+                {isWebcamActive ? (
                   <>
-                    <video
-                      ref={previewWebcamVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="w-full h-full object-cover -scale-x-100"
-                    />
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1">
+                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur text-[10px] text-emerald-400 font-mono font-bold flex items-center gap-1 border border-emerald-500/20">
                       <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      Cam Live
+                      <span>Cam Live</span>
+                      {cameraResolution && <span className="text-slate-400 font-normal">({cameraResolution})</span>}
                     </div>
+                    {faceDetected && (
+                      <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-emerald-950/80 backdrop-blur text-[10px] text-emerald-300 font-medium flex items-center gap-1 border border-emerald-500/30">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Face Detected
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="text-center p-4 space-y-1">
                     <CameraOff className="w-8 h-8 text-slate-600 mx-auto" />
                     <p className="text-[11px] text-slate-500">Camera preview not active</p>
+                    <p className="text-[10px] text-slate-600">Click below to grant camera access & begin preview</p>
                   </div>
                 )}
               </div>
 
+              {cameraActiveDeviceName && (
+                <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 font-mono">
+                  <span className="truncate max-w-[240px]">Device: {cameraActiveDeviceName}</span>
+                  {cameraVerified && <span className="text-emerald-400 font-bold">✓ Active</span>}
+                </div>
+              )}
+
               {cameraError && (
-                <p className="text-[11px] text-rose-400">{cameraError}</p>
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-rose-400">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Camera Check Failed</span>
+                  </div>
+                  <p className="text-[11px] text-rose-300/90 leading-relaxed">{cameraError}</p>
+                  <p className="text-[10px] text-slate-400 pt-1">
+                    Tip: Ensure your webcam is connected, open any physical privacy shutter, check room lighting, and click Allow when the browser asks for permission.
+                  </p>
+                </div>
               )}
 
               <button
                 type="button"
-                onClick={handleVerifyWebcam}
+                onClick={() => handleVerifyWebcam()}
                 disabled={checkingCamera}
-                className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2"
+                className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
               >
-                {checkingCamera ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5 text-brand-400" />}
-                <span>{cameraVerified ? 'Re-test Camera' : 'Allow & Preview Camera'}</span>
+                {checkingCamera ? <Loader2 className="w-3.5 h-3.5 animate-spin text-brand-400" /> : <Camera className="w-3.5 h-3.5 text-brand-400" />}
+                <span>{checkingCamera ? 'Testing Camera...' : cameraVerified ? 'Re-test Camera' : cameraError ? 'Retry Camera' : 'Allow & Preview Camera'}</span>
               </button>
             </div>
 
@@ -912,12 +1860,45 @@ export default function CandidateInterviewRoom() {
                   <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3" /> Ready
                   </span>
+                ) : checkingMic ? (
+                  <span className="text-[10px] font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20 flex items-center gap-1 animate-pulse">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Testing Mic...
+                  </span>
+                ) : micError ? (
+                  <span className="text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> Mic Failed
+                  </span>
                 ) : (
                   <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                     Required
                   </span>
                 )}
               </div>
+
+              {/* Microphone Device Selector if multiple devices exist */}
+              {audioDevices.length > 1 && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                    Select Microphone Device:
+                  </label>
+                  <select
+                    value={selectedAudioDeviceId}
+                    onChange={(e) => {
+                      const newId = e.target.value;
+                      setSelectedAudioDeviceId(newId);
+                      handleVerifyMicrophone(newId);
+                    }}
+                    disabled={checkingMic}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    {audioDevices.map((dev, idx) => (
+                      <option key={dev.deviceId || idx} value={dev.deviceId}>
+                        {dev.label || `Microphone ${idx + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Audio Level Visualizer */}
               <div className="aspect-video rounded-xl bg-slate-950 border border-slate-800 flex flex-col items-center justify-center p-4 space-y-3">
@@ -927,11 +1908,13 @@ export default function CandidateInterviewRoom() {
                 <div className="w-full max-w-[200px] space-y-1">
                   <div className="flex justify-between text-[10px] text-slate-400">
                     <span>Input Level</span>
-                    <span className="font-mono">{audioLevel}%</span>
+                    <span className="font-mono font-bold text-white">{audioLevel}%</span>
                   </div>
                   <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
                     <div
-                      className="h-full bg-emerald-500 transition-all duration-75"
+                      className={`h-full transition-all duration-75 ${
+                        audioLevel > 50 ? 'bg-amber-400' : audioLevel > 5 ? 'bg-emerald-500' : 'bg-slate-600'
+                      }`}
                       style={{ width: `${audioLevel}%` }}
                     />
                   </div>
@@ -942,17 +1925,19 @@ export default function CandidateInterviewRoom() {
               </div>
 
               {micError && (
-                <p className="text-[11px] text-rose-400">{micError}</p>
+                <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300">
+                  {micError}
+                </div>
               )}
 
               <button
                 type="button"
-                onClick={handleVerifyMicrophone}
+                onClick={() => handleVerifyMicrophone()}
                 disabled={checkingMic}
-                className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2"
+                className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
               >
-                {checkingMic ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5 text-emerald-400" />}
-                <span>{micVerified ? 'Re-test Microphone' : 'Allow & Test Microphone'}</span>
+                {checkingMic ? <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" /> : <Mic className="w-3.5 h-3.5 text-emerald-400" />}
+                <span>{checkingMic ? 'Testing Mic...' : micVerified ? 'Re-test Microphone' : micError ? 'Retry Microphone' : 'Allow & Test Microphone'}</span>
               </button>
             </div>
 
@@ -966,6 +1951,14 @@ export default function CandidateInterviewRoom() {
                 {screenVerified ? (
                   <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3" /> Entire Screen Active
+                  </span>
+                ) : checkingScreen ? (
+                  <span className="text-[10px] font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20 flex items-center gap-1 animate-pulse">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Waiting for screen selection...
+                  </span>
+                ) : screenError ? (
+                  <span className="text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> Sharing Failed
                   </span>
                 ) : (
                   <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
@@ -984,39 +1977,40 @@ export default function CandidateInterviewRoom() {
                     • Screen capture runs continuously until interview completion.
                   </p>
                   {screenError && (
-                    <p className="text-[11px] text-rose-400">{screenError}</p>
+                    <div className="p-2 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300">
+                      {screenError}
+                    </div>
                   )}
                   <button
                     type="button"
                     onClick={handleVerifyScreenShare}
                     disabled={checkingScreen}
-                    className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2"
+                    className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold border border-slate-700 flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
                   >
-                    {checkingScreen ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Monitor className="w-3.5 h-3.5 text-indigo-400" />}
-                    <span>{screenVerified ? 'Re-select Screen Share' : 'Select Entire Screen to Share'}</span>
+                    {checkingScreen ? <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-400" /> : <Monitor className="w-3.5 h-3.5 text-indigo-400" />}
+                    <span>{checkingScreen ? 'Awaiting Screen Choice...' : screenVerified ? 'Re-select Screen Share' : screenError ? 'Retry Screen Sharing' : 'Select Entire Screen to Share'}</span>
                   </button>
                 </div>
 
-                {/* Screen Preview */}
+                {/* Screen Preview - ALWAYS mounted in DOM */}
                 <div className="aspect-video rounded-xl bg-black border border-slate-700 overflow-hidden flex items-center justify-center relative">
-                  {screenVerified ? (
-                    <>
-                      <video
-                        ref={previewScreenVideoRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        className="w-full h-full object-contain"
-                      />
-                      <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur text-[10px] text-indigo-400 font-mono font-bold flex items-center gap-1">
-                        <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                        Screen Streaming
-                      </div>
-                    </>
+                  <video
+                    ref={previewScreenVideoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className={`w-full h-full object-contain ${isScreenActive ? 'block' : 'hidden'}`}
+                  />
+                  {isScreenActive ? (
+                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/60 backdrop-blur text-[10px] text-indigo-400 font-mono font-bold flex items-center gap-1 border border-indigo-500/20">
+                      <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
+                      Screen Streaming
+                    </div>
                   ) : (
                     <div className="text-center p-4 space-y-1">
                       <MonitorOff className="w-8 h-8 text-slate-600 mx-auto" />
                       <p className="text-[11px] text-slate-500">Screen share preview not active</p>
+                      <p className="text-[10px] text-slate-600">Select Entire Screen to start live preview</p>
                     </div>
                   )}
                 </div>
@@ -1045,7 +2039,7 @@ export default function CandidateInterviewRoom() {
                 className="mt-0.5 w-4 h-4 rounded text-brand-600 bg-slate-900 border-slate-700 focus:ring-brand-500 accent-brand-600 cursor-pointer"
               />
               <span className="text-xs text-slate-300 leading-relaxed">
-                I explicitly consent to continuous video, microphone, and entire screen recording during this interview for evaluation and integrity review by Smart Recruit.
+                I explicitly consent to continuous video, microphone, and entire screen recording during this interview for evaluation and integrity review by End-to-End.
               </span>
             </label>
           </div>
@@ -1106,9 +2100,9 @@ export default function CandidateInterviewRoom() {
           </div>
           <div>
             <h1 className="text-sm font-bold text-white tracking-wide">
-              Smart<span className="text-brand-400">Recruit</span> Secure Examination Mode
+              End<span className="text-brand-400">-to-End</span> AI Mock Interview Room
             </h1>
-            <p className="text-[10px] text-slate-400 font-medium">Session ID: {sessionId.slice(0, 8)}...</p>
+            <p className="text-[10px] text-slate-400 font-medium">End-to-End Platform • Session ID: {sessionId.slice(0, 8)}...</p>
           </div>
         </div>
 
@@ -1146,6 +2140,41 @@ export default function CandidateInterviewRoom() {
           </div>
         </div>
       </header>
+
+      {/* REAL-TIME AI PROCTORING ANOMALY ALERT BANNER */}
+      {proctoringAlert && proctoringAlert.visible && (
+        <div className={`px-6 py-3 border-b flex items-center justify-between text-xs transition-all animate-in slide-in-from-top-2 duration-300 ${
+          proctoringAlert.severity === 'critical'
+            ? 'bg-rose-950/90 border-rose-800 text-rose-200'
+            : proctoringAlert.severity === 'high'
+            ? 'bg-amber-950/90 border-amber-800 text-amber-200'
+            : 'bg-indigo-950/90 border-indigo-800 text-indigo-200'
+        }`}>
+          <div className="flex items-center gap-3">
+            <div className={`p-1.5 rounded-lg shrink-0 ${
+              proctoringAlert.severity === 'critical' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'
+            }`}>
+              <AlertTriangle className="w-4 h-4 animate-bounce" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-white uppercase text-[11px] tracking-wide">
+                  {proctoringAlert.title}
+                </span>
+                <span className="text-[10px] px-2 py-0.2 rounded-full bg-black/40 border border-white/10 font-mono">
+                  Occurrence #{proctoringAlert.count}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300 mt-0.5">
+                {proctoringAlert.message}
+              </p>
+            </div>
+          </div>
+          <div className="text-[10px] text-slate-400 font-medium hidden sm:block shrink-0">
+            Compliance Monitoring Active
+          </div>
+        </div>
+      )}
 
       {/* 2. MAIN INTERVIEW EXAMINATION WORKSPACE */}
       <main className="flex-1 max-w-4xl w-full mx-auto p-6 sm:p-8 flex flex-col justify-center space-y-6">
@@ -1333,11 +2362,20 @@ export default function CandidateInterviewRoom() {
             </div>
 
             <div className="space-y-1.5">
+              <span className="text-[10px] uppercase font-bold text-amber-400 tracking-wider bg-amber-500/10 px-3 py-0.5 rounded-full border border-amber-500/20">
+                Interview Timer Paused
+              </span>
               <h2 className="text-lg font-bold text-white">Screen Sharing Interrupted</h2>
               <p className="text-xs text-slate-300 leading-relaxed">
-                You stopped sharing your display. Proctoring protocols require continuous entire screen sharing. Please reconnect immediately to avoid further security strikes.
+                Screen sharing was interrupted. Your interview has been paused. Select <b>Entire Screen</b> to resume your session.
               </p>
             </div>
+
+            {screenError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300 text-left">
+                {screenError}
+              </div>
+            )}
 
             <button
               type="button"
@@ -1348,12 +2386,125 @@ export default function CandidateInterviewRoom() {
               {reconnectingScreen ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Requesting Display...</span>
+                  <span>Verifying Entire Screen...</span>
                 </>
               ) : (
                 <>
                   <RefreshCw className="w-4 h-4" />
-                  <span>Reconnect Entire Screen</span>
+                  <span>Retry Screen Sharing (Entire Screen)</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          CAMERA DISCONNECTION RECOVERY MODAL
+      ====================================================================== */}
+      {cameraDisconnected && (
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-slate-900 border border-rose-500/60 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 text-center">
+            <div className="inline-flex p-3 rounded-2xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
+              <CameraOff className="w-8 h-8" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h2 className="text-lg font-bold text-white">Webcam Disconnected – Assessment Paused</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Your webcam video feed was disconnected. AI proctoring requires continuous facial and environment monitoring. Please reconnect your camera immediately to resume your interview.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleReconnectCamera}
+              disabled={reconnectingCamera}
+              className="w-full py-3 bg-brand-600 hover:bg-brand-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2"
+            >
+              {reconnectingCamera ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Re-enabling Webcam...</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Reconnect Camera</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          CONTINUOUS PROCTORING TEMPORARY PAUSE MODAL (RECOVERY MODAL)
+      ====================================================================== */}
+      {isProctoringPaused && !cameraDisconnected && (
+        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="max-w-lg w-full bg-slate-900 border border-amber-500/60 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5 text-center">
+            <div className="inline-flex p-3 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              <Camera className="w-8 h-8 animate-pulse" />
+            </div>
+
+            <div className="space-y-2">
+              <span className="text-[10px] uppercase font-bold text-amber-400 tracking-wider bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
+                Examination Temporarily Paused
+              </span>
+              <h2 className="text-xl font-extrabold text-white">Camera Visibility Required</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {proctoringPauseReason || 'Your face is not clearly detected or the camera appears obstructed. Please remove any covering and ensure you are sitting upright facing the camera.'}
+              </p>
+            </div>
+
+            {/* In-Modal Live Camera Feed Mirror */}
+            <div className="relative aspect-video rounded-2xl bg-black overflow-hidden border border-slate-700 mx-auto max-w-sm">
+              <video
+                ref={el => {
+                  if (el && webcamStreamRef.current && el.srcObject !== webcamStreamRef.current) {
+                    el.srcObject = webcamStreamRef.current;
+                    el.muted = true;
+                    el.playsInline = true;
+                    el.play().catch(() => {});
+                  }
+                }}
+                autoPlay
+                playsInline
+                muted
+                className="w-full h-full object-cover -scale-x-100"
+              />
+              <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur text-[10px] text-amber-300 font-mono flex items-center gap-1.5 border border-amber-500/30">
+                <div className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
+                <span>Adjusting Position / Lighting</span>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400 text-left space-y-1">
+              <p className="flex items-center gap-1.5 text-slate-300 font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+                <span>Your responses and timer are safely held.</span>
+              </p>
+              <p className="text-[10px] text-slate-500">
+                The interview will automatically resume as soon as the camera view is clear and single face presence is confirmed.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleManualCheckCamera}
+              disabled={checkingProctoringCamera}
+              className="w-full py-3 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-lg shadow-brand-500/25 transition-all flex items-center justify-center gap-2"
+            >
+              {checkingProctoringCamera ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Verifying Feed...</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                  <span>Verify Camera Feed Now</span>
                 </>
               )}
             </button>

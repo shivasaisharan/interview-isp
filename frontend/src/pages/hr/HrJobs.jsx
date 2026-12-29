@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { PlusCircle, Briefcase, Award, Users, Trash2, Edit3, ArrowRight } from 'lucide-react';
+import { PlusCircle, Award, Users, Trash2 } from 'lucide-react';
 import api from '../../services/api';
 
 export default function HrJobs() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchJobs = async () => {
+  const fetchJobs = useCallback(async () => {
     try {
       const res = await api.get('/jobs/organization/all');
       setJobs(res.data);
@@ -16,18 +16,21 @@ export default function HrJobs() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchJobs();
-  }, []);
+    const timer = setTimeout(() => {
+      void fetchJobs();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchJobs]);
 
   const handleDelete = async (jobId) => {
     if (!window.confirm("Are you sure you want to delete this job opening?")) return;
     try {
       await api.delete(`/jobs/${jobId}`);
       await fetchJobs();
-    } catch (err) {
+    } catch {
       alert("Failed to delete job.");
     }
   };

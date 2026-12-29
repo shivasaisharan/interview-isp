@@ -44,7 +44,7 @@ def get_current_user(
         
     user = db.query(User).filter(User.id == user_id, User.is_active == True).first()
     if not user and email:
-        user = db.query(User).filter(User.email == email.lower(), User.is_active == True).first()
+        user = db.query(User).filter(User.email == email.strip().lower(), User.is_active == True).first()
         
     # Auto-provision profile if authenticated by Supabase Auth but not yet in PostgreSQL
     if not user and email:

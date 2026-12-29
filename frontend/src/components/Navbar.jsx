@@ -1,10 +1,10 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sparkles, ShieldCheck, Briefcase, ArrowRight } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { Sparkles, Briefcase, ArrowRight } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 
 export default function Navbar() {
-  const { user, isCandidate, isHR } = useAuth();
+  const { user, isCandidate } = useAuth();
   const location = useLocation();
 
   const isActive = (path) => location.pathname === path;
@@ -14,15 +14,15 @@ export default function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+          <Link to="/" className="flex items-center gap-2.5 shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-brand-500/20 shrink-0">
               <Sparkles className="w-5 h-5" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-slate-900">
-              Smart<span className="text-brand-600">Recruit</span>
+            <span className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap">
+              End<span className="text-brand-600">-to-End</span>
             </span>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200/50">
-              AI SaaS
+            <span className="hidden lg:inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200/60 whitespace-nowrap">
+              AI Hiring Platform
             </span>
           </Link>
 

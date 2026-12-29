@@ -1,7 +1,7 @@
 import React from 'react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { Check, ShieldCheck } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export default function PricingPage() {
@@ -64,10 +64,10 @@ export default function PricingPage() {
       <Navbar />
       <div className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 text-center">
-          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Subscription Tiers</span>
-          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">Transparent Commercial Pricing</h1>
+          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">End-to-End Plans</span>
+          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">End-to-End Pricing &amp; Entitlements</h1>
           <p className="mt-3 text-slate-600 text-sm max-w-2xl mx-auto">
-            Choose the entitlement tier suited for your recruitment velocity. No fake payment processing.
+            Choose the End-to-End tier suited for your resume screening, candidate matching, and AI mock interview volume. No fake payment processing.
           </p>
         </div>
       </div>

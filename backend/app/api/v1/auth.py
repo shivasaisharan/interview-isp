@@ -12,7 +12,8 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 @router.post("/candidate/register", response_model=Token, status_code=status.HTTP_201_CREATED)
 def register_candidate(user_in: UserCreateCandidate, db: Session = Depends(get_db)):
     """Registers a new candidate user with an isolated candidate profile."""
-    existing_user = db.query(User).filter(User.email == user_in.email.lower()).first()
+    normalized_email = user_in.email.strip().lower()
+    existing_user = db.query(User).filter(User.email == normalized_email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -20,9 +21,9 @@ def register_candidate(user_in: UserCreateCandidate, db: Session = Depends(get_d
         )
     
     new_user = User(
-        email=user_in.email.lower(),
+        email=normalized_email,
         hashed_password=hash_password(user_in.password),
-        full_name=user_in.full_name,
+        full_name=user_in.full_name.strip(),
         phone=user_in.phone,
         role="candidate",
         is_active=True
@@ -64,8 +65,9 @@ def register_candidate(user_in: UserCreateCandidate, db: Session = Depends(get_d
 @router.post("/candidate/login", response_model=Token)
 def login_candidate(credentials: UserLogin, db: Session = Depends(get_db)):
     """Authenticates candidate credentials. Rejects non-candidate accounts."""
-    user = db.query(User).filter(User.email == credentials.email.lower()).first()
-    if not user or not verify_password(credentials.password, user.hashed_password):
+    normalized_email = credentials.email.strip().lower()
+    user = db.query(User).filter(User.email == normalized_email).first()
+    if not user or not user.is_active or not verify_password(credentials.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect candidate email or password"
@@ -99,7 +101,8 @@ def login_candidate(credentials: UserLogin, db: Session = Depends(get_db)):
 @router.post("/hr/register", response_model=Token, status_code=status.HTTP_201_CREATED)
 def register_hr(user_in: UserCreateHR, db: Session = Depends(get_db)):
     """Registers an HR recruiter along with their dedicated organizational tenant."""
-    existing_user = db.query(User).filter(User.email == user_in.email.lower()).first()
+    normalized_email = user_in.email.strip().lower()
+    existing_user = db.query(User).filter(User.email == normalized_email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -123,9 +126,9 @@ def register_hr(user_in: UserCreateHR, db: Session = Depends(get_db)):
         db.refresh(org)
 
     new_hr = User(
-        email=user_in.email.lower(),
+        email=normalized_email,
         hashed_password=hash_password(user_in.password),
-        full_name=user_in.full_name,
+        full_name=user_in.full_name.strip(),
         phone=user_in.phone,
         role="hr",
         is_active=True
@@ -172,8 +175,9 @@ def register_hr(user_in: UserCreateHR, db: Session = Depends(get_db)):
 @router.post("/hr/login", response_model=Token)
 def login_hr(credentials: UserLogin, db: Session = Depends(get_db)):
     """Authenticates HR recruiter credentials. Rejects non-HR accounts."""
-    user = db.query(User).filter(User.email == credentials.email.lower()).first()
-    if not user or not verify_password(credentials.password, user.hashed_password):
+    normalized_email = credentials.email.strip().lower()
+    user = db.query(User).filter(User.email == normalized_email).first()
+    if not user or not user.is_active or not verify_password(credentials.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect HR recruiter email or password"

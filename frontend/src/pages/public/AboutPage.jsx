@@ -1,8 +1,6 @@
 import React from 'react';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
-import { ShieldCheck, Scale, Users, HeartHandshake, Award } from 'lucide-react';
-
 export default function AboutPage() {
   const pillars = [
     { title: "Bias Elimination", desc: "Cryptographic blind screening masks names and demographic identifiers to anchor evaluation purely on verified engineering competencies." },
@@ -16,10 +14,10 @@ export default function AboutPage() {
       <Navbar />
       <div className="py-16 bg-white border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 text-center">
-          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">Company & Mission</span>
-          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">Ethical AI for Fairer Hiring</h1>
+          <span className="text-xs uppercase font-bold text-brand-600 tracking-wider">About Us</span>
+          <h1 className="text-4xl font-extrabold text-slate-900 mt-2 tracking-tight">About End-to-End</h1>
           <p className="mt-3 text-slate-600 text-sm max-w-2xl mx-auto">
-            Smart Recruit is engineered around the core conviction that AI should empower, standardize, and accelerate technical recruitment—never replace human empathy and final judgment.
+            End-to-End is engineered around intelligent resume analysis, smart candidate matching, and AI-powered mock interviews — built to standardize and accelerate technical recruitment while preserving human empathy and final hiring authority.
           </p>
         </div>
       </div>

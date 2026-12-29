@@ -17,7 +17,7 @@ def get_top_five_candidates(
 ):
     """
     Returns AI-recommended Top 5 candidates for an HR job opening.
-    Job-specific, strictly database backed, explainable weights (30% resume, 50% interview, 20% skills).
+    Job-specific, strictly database backed, explainable weights (40% resume, 40% interview, 20% skills).
     If fewer than 5 eligible applicants exist, returns available pool without inventing records.
     """
     job = db.query(Job).filter(

@@ -1,33 +1,30 @@
 import React from 'react';
-import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import {
-  LayoutDashboard, Briefcase, PlusCircle, CheckSquare, BarChart3, Building2, Bell, LogOut, ShieldAlert, Award
+  LayoutDashboard, Briefcase, PlusCircle, CheckSquare, BarChart3, Building2, LogOut, ShieldAlert, Award
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { useNotifications } from '../context/NotificationContext';
+import { useAuth } from '../hooks/useAuth';
 
 export default function HrLayout() {
   const { user, isHR, logout, loading } = useAuth();
-  const { unreadCount } = useNotifications();
   const location = useLocation();
   const navigate = useNavigate();
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 text-white gap-3">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-400"></div>
+        <p className="text-xs font-semibold text-slate-300">Loading End-to-End HR Portal...</p>
       </div>
     );
   }
 
   if (!user) {
-    navigate('/hr/login');
-    return null;
+    return <Navigate to="/hr/login" replace />;
   }
 
   if (!isHR) {
-    navigate('/candidate/dashboard');
-    return null;
+    return <Navigate to="/candidate/dashboard" replace />;
   }
 
   const navItems = [
@@ -55,9 +52,9 @@ export default function HrLayout() {
             <Award className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-white leading-tight">Smart<span className="text-indigo-400">Recruit</span></h1>
+            <h1 className="text-base font-bold text-white leading-tight whitespace-nowrap">End<span className="text-indigo-400">-to-End</span></h1>
             <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/50">
-              HR Enterprise
+              HR Recruiter Portal
             </span>
           </div>
         </div>
@@ -121,6 +118,9 @@ export default function HrLayout() {
           <div className="flex items-center gap-3">
             <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-indigo-950/80 text-indigo-300 border border-indigo-800/80">
               HR Recruiter Management Mode
+            </span>
+            <span className="hidden md:inline-block text-xs font-semibold text-slate-300">
+              End-to-End • HR Hiring Workspace
             </span>
           </div>
 

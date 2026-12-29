@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
-  Users, Award, ArrowLeft, Search, Eye, Filter, ArrowUpDown,
-  CheckCircle2, XCircle, AlertOctagon, Clock, ShieldAlert, Sparkles, FileText, Check, X,
+  Award, ArrowLeft, Search, Eye, Filter, ArrowUpDown,
+  CheckCircle2, XCircle, ShieldAlert, FileText,
   AlertTriangle
 } from 'lucide-react';
 import api from '../../services/api';
@@ -28,7 +28,7 @@ export default function HrApplicants() {
   const [submitting, setSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState({ type: '', text: '' });
 
-  const fetchApplicants = async () => {
+  const fetchApplicants = useCallback(async () => {
     try {
       const [jobRes, appsRes] = await Promise.all([
         api.get(`/jobs/${jobId}`),
@@ -41,11 +41,14 @@ export default function HrApplicants() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [jobId]);
 
   useEffect(() => {
-    fetchApplicants();
-  }, [jobId]);
+    const timer = setTimeout(() => {
+      void fetchApplicants();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchApplicants]);
 
   // Open Accept Modal
   const handleOpenAccept = (app) => {

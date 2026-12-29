@@ -6,7 +6,7 @@ import requests
 from app.core.config import settings
 from app.core.rubric import INTERVIEW_RUBRIC, calculate_interview_composite_score
 
-SYSTEM_PROMPT = """You are Smart Recruit AI, an objective, rigorous, and supportive technical and behavioral interview assessor.
+SYSTEM_PROMPT = """You are End-to-End AI, an objective, rigorous, and supportive technical and behavioral interview assessor.
 You conduct realistic mock and technical interviews grounded strictly in the job requirements and candidate profile.
 Evaluate answers purely on demonstrated competency, technical correctness, problem-solving, and communication clarity without artificial inflation.
 """
